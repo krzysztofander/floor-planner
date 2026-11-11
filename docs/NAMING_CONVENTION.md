@@ -65,8 +65,8 @@ models/
 ├── procedural/                  # Materials of procedural element types
 │   ├── generic_storage/
 │   │   └── generic_storage.mtl  # map_Kd wood/pear_wood.jpg
-│   ├── gable_end_glass_left/
-│   │   └── gable_end_glass_left.mtl   # map_Kd transparent/shower-plain.png
+│   ├── half_gable_end_glass/
+│   │   └── half_gable_end_glass.mtl   # map_Kd transparent/shower-plain.png
 │   └── ...
 └── balcony_door/                # External model: model files + model.mtl
     ├── model.obj

@@ -78,7 +78,7 @@ Each element type has a default layer:
 | `vegetation` | `tree`, `shrub`, `hedge`, `lawn`, `model_leafy_tree`, `model_leafy_shrub_1` |
 | `electric` | `power_outlet`, `electrical_cable`, `ground_cable`, `switch`, lamps, `led_strip` |
 | `water` | `generic_tank` |
-| `roof` | roofs, roof octants, gable ends |
+| `roof` | roofs, roof octants, half gable ends (`half_gable_end`, `half_gable_end_glass`) |
 | `default` | everything else: landscaping (paths, fences, fence posts, decks, ground, structures, glass panels, greenhouse), annotations (`dimension_arrow`, `text_box`), `line`, `polygon`, `circle` , other elements |
 
 Any element takes an optional `layer` parameter that puts it on another layer, built-in or custom:

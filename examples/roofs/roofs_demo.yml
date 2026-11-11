@@ -410,17 +410,20 @@ floor_plans:
         color: '#1A6A4A'
         label: 'L270'
 
-      # ── Gable end walls and glass (3-D only, invisible in 2D) ─────────────────
-      # A 10×6 m gable roof at v_anchor=2.7, height=3.0.
-      # The left and right gable end walls fill the triangular gap.
-      # Both solid (wall) and transparent (glass) variants are shown.
+      # ── Half gable ends (wall and glass) ──────────────────────────────────────
+      # Each end of a gable roof is closed by two half gable ends.  A half gable
+      # end is a wall with a sloped top: 0 high at its anchor_point (where the
+      # slope starts rising), `height` high after `length` (under the ridge).
+      # The two halves of one end sit on opposite slopes, one rotated by 180°
+      # against the other.  Use the roof's v_anchor and height; length is half
+      # of the roof span.  In 2D they are dashed grey rectangles.
 
       - type: text_box
         anchor_point: [1, 43]
-        lines: ['GABLE END WALLS + GLASS (3D only)']
+        lines: ['HALF GABLE ENDS (wall, glass)']
         font_size: 9
 
-      # ── Solid wall variant (left + right) ───────────────────────────────────
+      # ── Wall variant: 10×6 m roof, ridge along X, ends at x = 1 and x = 11 ──
       - type: gable_roof
         anchor_point: [1, 44]
         size: [10, 6]
@@ -430,23 +433,41 @@ floor_plans:
         color: '#8B4513'
         label: 'Gable + walls'
 
-      - type: gable_end_wall_left
-        anchor_point: [1, 44]
-        size: [10, 6]
+      # Left end (x = 1 ... 1.2): slopes rise from y = 44 and y = 50 to the ridge at y = 47
+      - type: half_gable_end
+        anchor_point: [1.2, 44]
+        length: 3
+        thickness: 0.2
+        orientation_angle: 90
         height: 3.0
         v_anchor: 2.7
-        orientation_angle: 0
-        color: '#D0CCC8'
 
-      - type: gable_end_wall_right
-        anchor_point: [1, 44]
-        size: [10, 6]
+      - type: half_gable_end
+        anchor_point: [1, 50]
+        length: 3
+        thickness: 0.2
+        orientation_angle: 270
         height: 3.0
         v_anchor: 2.7
-        orientation_angle: 0
-        color: '#D0CCC8'
 
-      # ── Glass variant (left + right) ────────────────────────────────────────
+      # Right end (x = 10.8 ... 11)
+      - type: half_gable_end
+        anchor_point: [11, 44]
+        length: 3
+        thickness: 0.2
+        orientation_angle: 90
+        height: 3.0
+        v_anchor: 2.7
+
+      - type: half_gable_end
+        anchor_point: [10.8, 50]
+        length: 3
+        thickness: 0.2
+        orientation_angle: 270
+        height: 3.0
+        v_anchor: 2.7
+
+      # ── Glass variant: same roof at x = 15 ──────────────────────────────────
       - type: gable_roof
         anchor_point: [15, 44]
         size: [10, 6]
@@ -456,43 +477,77 @@ floor_plans:
         color: '#4A6A8B'
         label: 'Gable + glass ends'
 
-      - type: gable_end_glass_left
-        anchor_point: [15, 44]
-        size: [10, 6]
+      - type: half_gable_end_glass
+        anchor_point: [15.05, 44]
+        length: 3
+        thickness: 0.05
+        orientation_angle: 90
         height: 3.0
         v_anchor: 2.7
-        orientation_angle: 0
 
-      - type: gable_end_glass_right
-        anchor_point: [15, 44]
-        size: [10, 6]
+      - type: half_gable_end_glass
+        anchor_point: [15, 50]
+        length: 3
+        thickness: 0.05
+        orientation_angle: 270
         height: 3.0
         v_anchor: 2.7
-        orientation_angle: 0
 
-      # ── Ridge along Z (x < z) — rotated geometry ───────────────────────────
+      - type: half_gable_end_glass
+        anchor_point: [25, 44]
+        length: 3
+        thickness: 0.05
+        orientation_angle: 90
+        height: 3.0
+        v_anchor: 2.7
+
+      - type: half_gable_end_glass
+        anchor_point: [24.95, 50]
+        length: 3
+        thickness: 0.05
+        orientation_angle: 270
+        height: 3.0
+        v_anchor: 2.7
+
+      # ── Rotated roof: 10×6 m at 90°, ridge along Y at x = 33 ────────────────
+      # Footprint x = 30 ... 36, y = 44 ... 54; ends at y = 44 and y = 54.
+      # The halves of one end: anchor at x = 30 with angle 0, anchor at x = 36
+      # with angle 180 (the 180° turn also flips the thickness side).
       - type: gable_roof
-        anchor_point: [30, 44]
-        size: [6, 10]
+        anchor_point: [36, 44]
+        size: [10, 6]
         height: 3.0
         v_anchor: 2.7
-        orientation_angle: 0
+        orientation_angle: 90
         color: '#8B4513'
-        label: 'z>x + walls'
+        label: 'Rotated + walls'
 
-      - type: gable_end_wall_left
+      - type: half_gable_end
         anchor_point: [30, 44]
-        size: [6, 10]
+        length: 3
+        thickness: 0.2
         height: 3.0
         v_anchor: 2.7
-        orientation_angle: 0
-        color: '#D0CCC8'
 
-      - type: gable_end_wall_right
-        anchor_point: [30, 44]
-        size: [6, 10]
+      - type: half_gable_end
+        anchor_point: [36, 44.2]
+        length: 3
+        thickness: 0.2
+        orientation_angle: 180
         height: 3.0
         v_anchor: 2.7
-        orientation_angle: 0
-        color: '#D0CCC8'
 
+      - type: half_gable_end
+        anchor_point: [30, 53.8]
+        length: 3
+        thickness: 0.2
+        height: 3.0
+        v_anchor: 2.7
+
+      - type: half_gable_end
+        anchor_point: [36, 54]
+        length: 3
+        thickness: 0.2
+        orientation_angle: 180
+        height: 3.0
+        v_anchor: 2.7

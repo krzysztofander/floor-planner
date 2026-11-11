@@ -13,8 +13,7 @@ from .glass_structures import GlassDoor, GlassPanel, GlassSlope, SolidGlassDoor,
 from ..foundation.roof import (GableRoof, HippedRoof, SingleSlopeRoof,
                                 HippedRoofOctantLeft, HippedRoofOctantRight,
                                 HippedInternalOctantLeft, HippedInternalOctantRight,
-                                GableEndWallLeft, GableEndWallRight,
-                                GableEndGlassLeft, GableEndGlassRight)
+                                HalfGableEnd, HalfGableEndGlass)
 
 __all__ = ['Tree', 'Shrub', 'Hedge', 'Lawn', 'CircularVegetation2D',
            'VegetationElement', 'Fence', 'FencePost', 'GardenPath', 'RetainingWall',
@@ -25,5 +24,4 @@ __all__ = ['Tree', 'Shrub', 'Hedge', 'Lawn', 'CircularVegetation2D',
            'GableRoof', 'HippedRoof', 'SingleSlopeRoof',
            'HippedRoofOctantLeft', 'HippedRoofOctantRight',
            'HippedInternalOctantLeft', 'HippedInternalOctantRight',
-           'GableEndWallLeft', 'GableEndWallRight',
-           'GableEndGlassLeft', 'GableEndGlassRight']
+           'HalfGableEnd', 'HalfGableEndGlass']

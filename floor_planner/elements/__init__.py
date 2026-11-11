@@ -35,6 +35,5 @@ from .landscaping import (Tree, Shrub, Hedge, Lawn, Fence, FencePost, GardenPath
                            RectPool, OvalPool, GableRoof, HippedRoof,
                            SingleSlopeRoof, HippedRoofOctantLeft, HippedRoofOctantRight,
                            HippedInternalOctantLeft, HippedInternalOctantRight,
-                           GableEndWallLeft, GableEndWallRight,
-                           GableEndGlassLeft, GableEndGlassRight)
+                           HalfGableEnd, HalfGableEndGlass)
 from .registry import create_elements_registry

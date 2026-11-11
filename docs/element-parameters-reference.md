@@ -586,14 +586,14 @@ Roof elements are drawn in 2D as dashed footprint outlines (dotted lines show ea
 - `orientation_angle`: float = 0 - rotation in degrees around `anchor_point` (for `gable_roof` default is None, see below)
 - `color`: str = '#8B4513' - outline color in 2D; `'invisible'` hides it
 - `label`: str | None = None - optional label, drawn at the footprint centre
-- `roof_thickness`: float = 0.4 - thickness (vertical offset) of the roof shell in 3D (not for gable ends)
+- `roof_thickness`: float = 0.4 - thickness (vertical offset) of the roof shell in 3D (not for half gable ends)
 - `draw_edge_a`: bool = True - draw the footprint edge perpendicular to the ridge at local 0 (rectangular roofs)
 - `draw_edge_b`: bool = True - draw the footprint edge perpendicular to the ridge at the far end (rectangular roofs)
 
 Ridge direction for 2D drawing of rectangular roofs: along X when `orientation_angle` is given (any value) or `x_size >= z_size`; otherwise along Z.
 
 ### GableRoof
-Two sloping planes meeting at a ridge (no gable-end triangles; add `gable_end_*` elements for those).
+Two sloping planes meeting at a ridge (no gable-end triangles; add `half_gable_end` elements for those).
 
 **YAML type:** `gable_roof`
 
@@ -640,43 +640,48 @@ Inverted octant for inside corners / valleys: same plan triangle as the external
 - `draw_short_edge`: bool = False - draw the leg valley → midpoint in 2D
 - `draw_ridge`: bool = True - draw the high edge (midpoint → corner) in 2D
 
-### GableEndWallLeft / GableEndWallRight / GableEndGlassLeft / GableEndGlassRight
-Vertical triangular panel filling the gable end of a `gable_roof`, from `v_anchor` up to the ridge at `v_anchor + height`. Wall variants are opaque, glass variants transparent. **3D only** – nothing is drawn in 2D. Use the same `anchor_point`, `size`, `height`, `v_anchor` and `orientation_angle` as the matching `gable_roof`. The end is chosen by size: if `x_size >= z_size`, left is at local x = 0 and right at x = x_size; otherwise left is at z = 0 and right at z = z_size.
+### HalfGableEnd / HalfGableEndGlass
+Half of the triangular wall that closes the end of a `gable_roof`: a wall with a sloped top. It is 0 high at `anchor_point` (where the roof slope starts rising) and `height` high at the far end of `length` (under the ridge). Two half gable ends on opposite slopes, one rotated by 180° against the other, close one end of the roof. `half_gable_end` is opaque, `half_gable_end_glass` transparent. In 2D the footprint is drawn as a hollow rectangle with dashed edges; in 3D it is a prism with a right-triangle cross-section.
 
-**YAML type:** `gable_end_wall_left`, `gable_end_wall_right`, `gable_end_glass_left`, `gable_end_glass_right`
+**YAML type:** `half_gable_end`, `half_gable_end_glass`
 
-**Parameters:** `anchor_point`, `size`, `height`, `v_anchor`, `orientation_angle` (= 0), `label` as in common roof parameters, plus:
-- `color`: str = '#D3D3D3' - panel color (no 2D drawing)
+**Parameters** (as `wall`, without `room_edge`):
+- `anchor_point`: tuple[float, float] - start of the slope; bottom-left corner of the footprint if `orientation_angle == 0`
+- `length`: float - horizontal distance from the anchor to the ridge (half of the roof span)
+- `thickness`: float - wall thickness
+- `orientation_angle`: float = 0 - rotation in degrees around `anchor_point`
+- `height`: float | None = None - rise from `v_anchor` to the ridge; default 2.5 m (as `gable_roof`)
+- `v_anchor`: float | None = None - 3D height of the base (top of the walls below); default 2.70 m (as `gable_roof`)
+- `color`: str = 'grey' - 2D outline color; `'invisible'` hides it
+- `label`, `id` - as for `wall` (drawn when `label_color` / `id_color` is set under `HalfGableEnd` or `HalfGableEndGlass` in the options)
+- `textures` - per-face textures (see [textures](#textures-per-face-textures-box-elements)); faces: `front`, `back` (the triangles), `right` (the rectangle under the ridge), `bottom`, `top` (the slope)
 
-**Example** (adapted from `examples/roofs/roofs_demo.yml`):
+Use the roof's `v_anchor` and `height`. With the ridge of a 10 × 6 m roof along X (`orientation_angle: 0`), its ends are at x = 0 and x = 10, and the slopes rise along y. Turning a wall by 180° also moves its thickness to the other side of the anchor line, so the second half is anchored `thickness` further in.
+
+**Example** (from `examples/roofs/roofs_demo.yml`, rotated roof with the ridge along Y at x = 33):
 ```yaml
 - type: gable_roof
-  anchor_point: [1, 44]
+  anchor_point: [36, 44]
   size: [10, 6]
   height: 3.0
   v_anchor: 2.7
-  extension_a: 0.8
-  extension_b: 0.8
-  label: 'Gable + walls'
+  orientation_angle: 90
 
-- type: gable_end_wall_left
-  anchor_point: [1, 44]
-  size: [10, 6]
-  height: 3.0
-  v_anchor: 2.7
-  color: '#D0CCC8'
-
-- type: gable_end_glass_right
-  anchor_point: [1, 44]
-  size: [10, 6]
+# End at y = 44: one half on each slope
+- type: half_gable_end
+  anchor_point: [30, 44]
+  length: 3
+  thickness: 0.2
   height: 3.0
   v_anchor: 2.7
 
-- type: single_slope_roof
-  anchor_point: [26, 20]
-  size: [8, 6]
-  height: 2.5
-  extension: 0.8
+- type: half_gable_end
+  anchor_point: [36, 44.2]
+  length: 3
+  thickness: 0.2
+  orientation_angle: 180
+  height: 3.0
+  v_anchor: 2.7
 ```
 
 ---
@@ -1392,7 +1397,7 @@ Every element has a `v_anchor` and a `height` attribute. They control 2D drawing
 
 | Accepts | Element types |
 |---------|---------------|
-| `v_anchor` and `height` | `wall`, `wallnd`, `window`, `door`, `floor`, `ceiling`, roofs (`gable_roof`, `hipped_roof`, `single_slope_roof`, gable-end and hipped-octant parts), `glass_panel`, `glass_slope`, `alu_frame`, `deck`, `surface`, `greenhouse`, `generic_storage`, `storage40`, `storage60`, `generic_tank` |
+| `v_anchor` and `height` | `wall`, `wallnd`, `window`, `door`, `floor`, `ceiling`, roofs (`gable_roof`, `hipped_roof`, `single_slope_roof`, hipped-octant parts), `half_gable_end`, `half_gable_end_glass`, `glass_panel`, `glass_slope`, `alu_frame`, `deck`, `surface`, `greenhouse`, `generic_storage`, `storage40`, `storage60`, `generic_tank` |
 | `v_anchor` only | `fish_tank`, `tv`, external `model_*` elements (their height is fixed by the model; passing `height` raises an error) |
 | `height` only | `basin`, `bathtub`, `fence`, `fence_post`, `fountain`, `hedge`, `retaining_wall`, `shrub`, `tree`, `raised_bed`, `garden_house`, `model_leafy_tree`, `model_leafy_shrub_1`, `model_window_single_any` |
 
@@ -1515,6 +1520,10 @@ The 3D model is exported only when `project.visualisation_dir` is set: each floo
 ### textures (Per-Face Textures, box elements)
 
 Box elements (all types whose 3D shape is a box: `wall`, `wallnd`, `window`, `door`, `solid_glass_door`, `floor`, `ceiling`, the furniture boxes, `fish_tank`, `ground`, `deck`, `surface`, `garden_path`, `lawn`, `hedge`, `fence`, `retaining_wall`, `pergola`, `raised_bed`, `garden_house`, `rect_pool`, `oval_pool`, …) accept a `textures` structure that sets texture, scale and lighting per face. `composite_glass_door` passes it to its glass leaf. Without `textures` an element looks as defined by its `.mtl`.
+
+#### Half gable ends
+
+`half_gable_end` and `half_gable_end_glass` accept `textures` too. They have no `left` face (the wall is 0 high at its anchor); `front` and `back` are the triangles, `right` the rectangle under the ridge and `top` the slope. `sides` applies to `front`, `back` and `right`. The texture on `top` follows the slope: with `scale_meters` it repeats along the true length of the slope.
 
 #### Vessel elements (hollow 3D shape)
 

@@ -10,7 +10,7 @@ Procedural elements and external models use the same rule: a `.mtl` file describ
 
 | Element kind | Material (`.mtl`) |
 |--------------|-------------------|
-| Procedural (has `generate_vertices_and_indices()`: walls, furniture boxes, roofs, gable ends, greenhouse, `solid_glass_door`, ...) | `models/procedural/<key>/<key>.mtl` |
+| Procedural (has `generate_vertices_and_indices()`: walls, furniture boxes, roofs, half gable ends, greenhouse, `solid_glass_door`, ...) | `models/procedural/<key>/<key>.mtl` |
 | External model (`ExternalModelElement` with a model file: `model_*`, `glass_door`, `glass_panel`, `glass_slope`, `alu_frame`) | the model's own `model.mtl` (or embedded materials) in `models/.../<_registry_key>/` |
 
 `<key>` is the registry key from `get_element_type_from_instance(element)`.
@@ -68,7 +68,7 @@ A `map_Kd` that cannot be found stops the export with an error. A procedural `.m
 
 Without a `.mtl` the material has no texture and uses a fallback colour (`0.95` grey for `wall`, `[0.7, 0.4, 0.2]` for `door`, `[0.8, 0.9, 1.0]` for `window`, otherwise `0.8` grey).
 
-Procedural elements that set `alpha_mode = "BLEND"` (`Window`, `Shower`, `FishTank`) always get `alphaMode: BLEND`, but their alpha stays 1.0 unless the `.mtl` has `d` — the visible transparency then comes from the PNG alpha channel. For glass use a PNG texture plus `d` (see `solid_glass_door`, `gable_end_glass_*`, `greenhouse` in `models/procedural/`).
+Procedural elements that set `alpha_mode = "BLEND"` (`Window`, `Shower`, `FishTank`) always get `alphaMode: BLEND`, but their alpha stays 1.0 unless the `.mtl` has `d` — the visible transparency then comes from the PNG alpha channel. For glass use a PNG texture plus `d` (see `solid_glass_door`, `half_gable_end_glass`, `greenhouse` in `models/procedural/`).
 
 The texture is copied to `<output>/textures/<filename>` and referenced as `textures/<filename>`. Tiling is controlled per face by `scale_relative` / `scale_meters` for boxes, and by `texture_scale` for non-box geometry, see [texture-tiling-guide.md](./texture-tiling-guide.md).
 

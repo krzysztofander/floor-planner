@@ -67,6 +67,19 @@
             "python": "${workspaceFolder}/.venv/bin/python"
         },
         {
+            "name": "dom grodziec 4 - salon katerdalny",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "floor_planner",
+            "args": [
+                "-c",
+                "../../rzuty/dom_projekt/dom_projekt4_salon_katerdalny.yml"
+            ],
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}",
+            "python": "${workspaceFolder}/.venv/bin/python"
+        },
+        {
             "name": "dom_i_dzialka",
             "type": "debugpy",
             "request": "launch",
@@ -74,6 +87,19 @@
             "args": [
                 "-c",
                 "../../rzuty/dom_i_dzialka/dom_i_dzialka.yml"
+            ],
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}",
+            "python": "${workspaceFolder}/.venv/bin/python"
+        },
+        {
+            "name": "dom_i_dzialka_s_katedra",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "floor_planner",
+            "args": [
+                "-c",
+                "../../rzuty/dom_i_dzialka/dom_i_dzialka_s_katedra.yml"
             ],
             "console": "integratedTerminal",
             "cwd": "${workspaceFolder}",

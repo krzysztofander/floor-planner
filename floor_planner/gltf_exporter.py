@@ -28,7 +28,7 @@ from floor_planner.transform import (
 )
 from floor_planner.elements.element import Element
 from floor_planner.elements.external_models import ExternalModelElement
-from floor_planner.geometry_3d import is_3d_eligible, VesselGeometry3D
+from floor_planner.geometry_3d import is_3d_eligible
 from floor_planner.elements.registry import get_element_type_from_instance
 from floor_planner.texture_manager import TextureManager
 from floor_planner.face_textures import BOX_FACES, FaceTextures, ResolvedFace, resolve_face, uv_repeats
@@ -1586,11 +1586,13 @@ class GLTFExporter:
         resolved_faces: Optional[Dict[str, ResolvedFace]] = None
     ) -> list[tuple[float, float]]:
         """
-        Generate UV coordinates for planar faces that do not share vertices (vessels).
+        Generate UV coordinates for planar faces that do not share vertices (vessels,
+        half gable ends).
 
-        Each face is projected onto its own plane. Vertical faces: U runs to the right
-        when looking at the face from outside (normal × up), V runs up. Horizontal
-        faces: U along the element's length, V along its thickness (as the box top).
+        Each face is projected onto its own plane. Vertical and sloped faces: U runs
+        horizontally to the right when looking at the face from outside (normal × up),
+        V runs up along the face. Horizontal faces: U along the element's length,
+        V along its thickness (as the box top).
         The face's bounding rectangle in that plane gives its size: stretched /
         ``scale_relative: r`` → 0…r, ``scale_meters: m`` → 0…size/m.
 
@@ -1616,10 +1618,12 @@ class GLTFExporter:
             v0, v1, v2 = (np.array(vertices[i], dtype=np.float64) for i in indices[triangles[0]])
             normal = np.cross(v1 - v0, v2 - v0)
             normal /= np.linalg.norm(normal)
-            if abs(normal[1]) > 0.5:
+            if abs(normal[1]) > 0.999:
                 u_axis, v_axis = length_axis, thickness_axis
             else:
-                u_axis, v_axis = np.cross(normal, up), up
+                u_axis = np.cross(normal, up)
+                u_axis /= np.linalg.norm(u_axis)
+                v_axis = np.cross(u_axis, normal)  # = up for vertical faces, up the slope otherwise
 
             face_vertices = sorted({i for tri in triangles for i in indices[tri]})
             coords = {i: (float(np.dot(vertices[i], u_axis)), float(np.dot(vertices[i], v_axis)))
@@ -1719,12 +1723,13 @@ class GLTFExporter:
         # e.g. a single-slope roof shell also has exactly 8 vertices.
         is_simple_box = (len(vertices) == 8 and len(indices) == 12
                          and 'top' in face_groups and 'bottom' in face_groups)
-        is_vessel = isinstance(element, VesselGeometry3D)
+        # Vessels, half gable ends, ...: every face has its own vertices
+        is_planar = getattr(element, '_planar_faces', False)
         
-        # Per-face looks (textures structure → class default → MTL) for boxes, vessels and
+        # Per-face looks (textures structure → class default → MTL) for boxes, planar-face meshes and
         # walls with openings; other geometry uses one material for the whole element
         resolved_faces = None
-        if (is_simple_box or is_vessel or has_openings) and hasattr(element, 'get_face_textures'):
+        if (is_simple_box or is_planar or has_openings) and hasattr(element, 'get_face_textures'):
             face_names = [name for name in BOX_FACES if name in face_groups]
             face_names += [name for name in getattr(element, '_extra_faces', ()) if name in face_groups]
             resolved_faces = self._resolve_element_faces(element, face_names + ['default'])
@@ -1734,8 +1739,8 @@ class GLTFExporter:
             expanded_vertices, remapped_indices, texcoords = self._generate_box_geometry_with_uvs(
                 element, vertices, indices, resolved_faces
             )
-        elif is_vessel:
-            # Vessels: every face has its own vertices, UVs projected onto each face
+        elif is_planar:
+            # Every face has its own vertices, UVs projected onto each face
             expanded_vertices = vertices
             remapped_indices = indices
             texcoords = self._generate_planar_face_uvs(element, vertices, indices, face_groups, resolved_faces)

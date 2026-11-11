@@ -113,6 +113,9 @@ class RectangularGeometry3D(Generate3DMixin):
     _default_textures: dict | None = None
     # Names in ``textures.extras`` that this element type reads (e.g. wall opening reveals)
     _extra_faces: tuple[str, ...] = ()
+    # True when every face has its own vertices (not the 8-vertex box): the exporter then
+    # projects UVs and assigns per-face materials face by face (vessels, half gable ends)
+    _planar_faces: bool = False
 
     def _init_face_textures(self, textures: dict | None) -> None:
         """
@@ -316,6 +319,8 @@ class VesselGeometry3D(RectangularGeometry3D):
     """
 
     _extra_faces = VESSEL_INSIDE_FACES
+    # Faces have their own vertices; the exporter textures them face by face
+    _planar_faces = True
 
     def generate_vertices_and_indices(self) -> tuple[list[tuple[float, float, float]],
                                                       list[tuple[int, int, int]],
@@ -907,78 +912,69 @@ class HippedInternalOctantGeometry3D(Generate3DMixin):
         return vertices, indices, face_groups
 
 
-class GableEndWallGeometry3D(Generate3DMixin):
+class HalfGableEndGeometry3D(RectangularGeometry3D):
     """
-    3D geometry for a gable end wall — the triangular vertical panel that
-    fills the gap between the wall plate (v_anchor) and the gable ridge
-    (v_anchor + height) at one end of a gable roof.
+    3D geometry for half of a gable end wall: a prism with a right-triangle
+    cross-section that fills one half of the triangle under a gable roof.
 
-    Parametrized identically to GableRoofGeometry3D so it can be dropped in
-    with the same anchor_point / size / height / v_anchor / orientation_angle.
+    Uses the wall properties (anchor_point, length, thickness, orientation_angle,
+    v_anchor, height).  In the wall's local frame (x along ``length``, z along
+    ``thickness``, y up) the wall is 0 high at x = 0 (the anchor, where the
+    roof slope starts rising) and ``height`` high at x = ``length`` (the ridge).
 
-    For x_axis_size >= z_axis_size (ridge along X):
-        Left  (_gable_end_right=False): triangle at local x = 0
-        Right (_gable_end_right=True) : triangle at local x = x_axis_size
+    Faces (``face_groups``, named like the faces of a wall box):
+        - ``front`` / ``back`` - the triangular faces at z = 0 / z = thickness
+        - ``right`` - the vertical rectangle under the ridge (x = length)
+        - ``bottom`` - the base rectangle
+        - ``top`` - the sloped rectangle under the roof
 
-    For z_axis_size > x_axis_size (ridge along Z):
-        Left  (_gable_end_right=False): triangle at local z = 0
-        Right (_gable_end_right=True) : triangle at local z = z_axis_size
-
-    Two overlapping triangles with reversed winding make the panel
-    double-sided (visible from both inside and outside the building).
-
-    Face groups:
-        'wall'  – both triangles
-        'all'   – both triangles
+    Every face has its own vertices (flat normals, independent UVs), so the
+    faces accept per-face ``textures`` like a wall.
     """
 
-    _gable_end_right: bool = False
+    # Faces have their own vertices; the exporter textures them face by face
+    _planar_faces = True
 
-    def generate_vertices_and_indices(
-        self,
-    ) -> tuple[list[tuple[float, float, float]],
-               list[tuple[int, int, int]],
-               dict[str, list[int]]]:
+    def generate_vertices_and_indices(self) -> tuple[list[tuple[float, float, float]],
+                                                      list[tuple[int, int, int]],
+                                                      dict[str, list[int]]]:
+        """Generate the half-gable prism (2 triangles, 3 rectangles)."""
+        x1 = self.length
+        z1 = self._get_3d_thickness()
+        y0 = self.v_anchor
+        y1 = self.v_anchor + self.height
 
-        x   = self.x_axis_size
-        z   = self.z_axis_size
-        y0  = self.v_anchor
-        y1  = self.v_anchor + self.height
-        ax0, az0 = self.anchor_point
-        angle_rad = math.radians(self.orientation_angle)
+        vertices = []
+        indices = []
+        face_groups = {}
 
-        def w(lx, lz):
-            return rotate_point((ax0, az0), lx, lz, angle_rad)
+        def add_face(name: str, corners: list[tuple[float, float, float]],
+                     normal: tuple[float, float, float]) -> None:
+            """Add a convex planar polygon (local corners in order) facing ``normal`` (local)."""
+            (ax_, ay, az), (bx, by, bz), (cx, cy, cz) = corners[:3]
+            e1 = (bx - ax_, by - ay, bz - az)
+            e2 = (cx - ax_, cy - ay, cz - az)
+            cross = (e1[1] * e2[2] - e1[2] * e2[1],
+                     e1[2] * e2[0] - e1[0] * e2[2],
+                     e1[0] * e2[1] - e1[1] * e2[0])
+            if sum(c * n for c, n in zip(cross, normal)) < 0:
+                corners = corners[::-1]
+            # Rotation around the vertical axis keeps the winding, so orient in the local frame
+            rotated = self._rotate_corners([(x, z) for x, _, z in corners], self.anchor_point,
+                                           self.orientation_angle)
+            base = len(vertices)
+            vertices.extend((wx, y, wz) for (wx, wz), (_, y, _) in zip(rotated, corners))
+            for k in range(1, len(corners) - 1):
+                face_groups.setdefault(name, []).append(len(indices))
+                indices.append((base, base + k, base + k + 1))
 
-        if x >= z:
-            # Ridge along X; gable ends at x=0 (left) and x=x (right)
-            px  = x if self._gable_end_right else 0.0
-            c0  = w(px, 0)        # eave corner at z=0
-            c1  = w(px, z)        # eave corner at z=z
-            ap  = w(px, z / 2)    # apex (ridge mid-point projected to this end)
-        else:
-            # Ridge along Z; gable ends at z=0 (left) and z=z (right)
-            pz  = z if self._gable_end_right else 0.0
-            c0  = w(0,      pz)   # eave corner at x=0
-            c1  = w(x,      pz)   # eave corner at x=x
-            ap  = w(x / 2,  pz)   # apex
-
-        vertices = [
-            (c0[0], y0, c0[1]),   # v0 – eave corner 1 (wall-plate level)
-            (c1[0], y0, c1[1]),   # v1 – eave corner 2 (wall-plate level)
-            (ap[0], y1, ap[1]),   # v2 – apex (ridge level)
-        ]
-
-        # Two triangles: opposite windings → double-sided panel
-        indices = [
-            (0, 1, 2),  # outward-facing winding
-            (0, 2, 1),  # inward-facing  winding
-        ]
-
-        face_groups = {
-            'wall': [0, 1],
-            'all':  [0, 1],
-        }
+        add_face('front', [(0, y0, 0), (x1, y0, 0), (x1, y1, 0)], (0, 0, -1))
+        add_face('back', [(0, y0, z1), (x1, y0, z1), (x1, y1, z1)], (0, 0, 1))
+        add_face('right', [(x1, y0, 0), (x1, y0, z1), (x1, y1, z1), (x1, y1, 0)], (1, 0, 0))
+        add_face('bottom', [(0, y0, 0), (x1, y0, 0), (x1, y0, z1), (0, y0, z1)], (0, -1, 0))
+        # Slope normal points up and back towards the anchor: (-height, length) in the x-y plane
+        add_face('top', [(0, y0, 0), (x1, y1, 0), (x1, y1, z1), (0, y0, z1)],
+                 (-self.height, self.length, 0))
 
         return vertices, indices, face_groups
 
@@ -1234,6 +1230,6 @@ __all__ = [
     'HippedRoofOctantGeometry3D',
     'HippedInternalOctantGeometry3D',
     'GreenhouseGeometry3D',
-    'GableEndWallGeometry3D',
+    'HalfGableEndGeometry3D',
     'is_3d_eligible',
 ]

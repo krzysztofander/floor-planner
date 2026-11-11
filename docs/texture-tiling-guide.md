@@ -4,8 +4,8 @@
 
 Tiling makes a texture repeat in the 3D (glTF) export instead of stretching once over a whole surface, which gives realistic brick walls, tiled floors and wood grain. It has no effect on 2D rendering.
 
-- **Box elements** (walls, doors, windows, floors, furniture boxes, decks, ...) set the scale per face in the [`textures`](element-parameters-reference.md#textures-per-face-textures-box-elements) structure, with `scale_relative` or `scale_meters`.
-- **Non-box geometry** (roofs, gable ends, sloped meshes) uses `texture_scale`.
+- **Box elements** (walls, doors, windows, floors, furniture boxes, decks, ...) and half gable ends set the scale per face in the [`textures`](element-parameters-reference.md#textures-per-face-textures-box-elements) structure, with `scale_relative` or `scale_meters`.
+- **Non-box geometry** (roofs, sloped meshes) uses `texture_scale`.
 
 ## Box Elements
 
@@ -83,7 +83,7 @@ elements:
 
 ## Non-Box Geometry (`texture_scale`)
 
-Roofs, gable ends and other sloped meshes (`_generate_slope_uvs_expanded`) give each triangle its own UV space, with U along its first edge and V perpendicular in the face plane. Distances in metres are divided by `texture_scale` (1.0 if unset). Roofs use a fixed 3.0.
+Roofs and other sloped meshes (`_generate_slope_uvs_expanded`) give each triangle its own UV space, with U along its first edge and V perpendicular in the face plane. Distances in metres are divided by `texture_scale` (1.0 if unset). Roofs use a fixed 3.0.
 
 External `model_*` elements accept `texture_scale`, but a loaded model keeps its own UVs, so the value has no effect on them.
 

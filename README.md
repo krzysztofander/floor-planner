@@ -125,7 +125,7 @@ See `examples/templates/groups` and the *Groups* section of `docs/element-parame
 ## Element Categories
 Elements are grouped in `floor_planner/elements/`:
 - **Foundation** - walls, windows, doors (hinged and sliding), rooms, groups, floors, ceilings, generic surfaces, roofs
--- Roofs include gable, hipped (with octants) and single-slope roofs, plus gable end walls. See `examples/roofs`
+-- Roofs include gable, hipped (with octants) and single-slope roofs, plus half gable end walls (`half_gable_end`, `half_gable_end_glass`). See `examples/roofs`
 -- Glass structures include a greenhouse, glass panels, slopes and doors. See `examples/glass_structures`.
 - **Symbols** - electricity (outlets, cables, ground cables), info (dimension arrows, text boxes), basic shapes
 - **Lighting** - ceiling and wall lamps, LED strips, switches

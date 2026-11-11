@@ -1,6 +1,6 @@
 """
-Roof elements: gable, hipped, single-slope, octant pieces, and internal-corner
-octant pieces (valley octants).
+Roof elements: gable, hipped, single-slope, octant pieces, internal-corner
+octant pieces (valley octants), and half gable end walls.
 
 These are separate from landscaping/structures.py so that the garden-structure
 module stays focused on ground-level objects while the more specialised roof
@@ -15,11 +15,11 @@ import matplotlib.axes
 from matplotlib.patches import Rectangle, Polygon
 
 from ...utils import rotate_point, render_label_and_id
-from ..element import Element
+from ..element import Element, RectangularElement
 from ..vertical_levels import VertInfoRoof
 from ...geometry_3d import (GableRoofGeometry3D, HippedRoofGeometry3D,
                              SingleSlopeRoofGeometry3D, HippedRoofOctantGeometry3D,
-                             HippedInternalOctantGeometry3D, GableEndWallGeometry3D)
+                             HippedInternalOctantGeometry3D, HalfGableEndGeometry3D)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -675,98 +675,114 @@ class HippedInternalOctantRight(_HippedInternalOctantBase):
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Gable end wall / glass elements  (3-D only, no 2-D drawing)
+# Half gable end wall / glass elements
 # ──────────────────────────────────────────────────────────────────────────────
 
-class _GableEndBase(VertInfoRoof, GableEndWallGeometry3D, Element):
+class _HalfGableEndBase(VertInfoRoof, HalfGableEndGeometry3D, RectangularElement):
     """
-    Shared base for gable-end triangular panels (wall or glass).
+    Shared base for half gable end walls: one half of the triangle that closes
+    the end of a gable roof, as a wall with a sloped top.
 
-    These fill the vertical triangular gap between the top of the supporting
-    walls (v_anchor) and the gable ridge (v_anchor + height) at one end of a
-    gable roof.  They have **no 2-D floor-plan representation**; only 3-D
-    geometry is generated.
+    Takes the parameters of an ordinary wall.  The wall is 0 high at
+    ``anchor_point`` (where the roof slope starts rising) and ``height`` high
+    at the far end of ``length`` (under the ridge).  Two half gable ends on
+    opposite slopes, one rotated by 180° against the other, close one end of
+    a gable roof.
 
-    Use the **same** anchor_point / size / height / v_anchor /
-    orientation_angle values as the matching GableRoof element so the
-    triangles slot in exactly.
+    In 2D draws a hollow rectangle with dashed edges (the wall footprint).
+    In 3D generates a prism with a right-triangle cross-section.
 
     YAML parameters:
-        anchor_point      – bottom-left of the roof footprint (= GableRoof)
-        size              – (x_size, z_size) in metres          (= GableRoof)
-        height            – ridge height above v_anchor          (= GableRoof)
-        v_anchor          – 3D Y of the wall plate  (default 2.70 m, VertInfoRoof)
-        orientation_angle – rotation in degrees (default 0)
-        color             – unused in 2D; kept for API consistency
+        anchor_point      – start of the slope (bottom-left corner of the
+                            footprint when orientation_angle = 0)
+        length            – horizontal distance from the anchor to the ridge
+        thickness         – wall thickness
+        orientation_angle – rotation in degrees around the anchor (default 0)
+        height            – rise from v_anchor to the ridge (default 2.5 m, as GableRoof)
+        v_anchor          – 3D Y of the base, i.e. top of the walls below
+                            (default 2.70 m, as GableRoof)
+        color             – 2D outline colour (default 'grey')
         label             – optional label string
         id                – optional explicit ID
+        textures          – optional per-face textures (faces front, back,
+                            right, bottom, top; see floor_planner.face_textures)
     """
 
     default_layer = 'roof'
 
+    # 2D outline style
+    EDGE_LINEWIDTH = 1.0
+    EDGE_LINESTYLE = '--'
+
     def __init__(
             self,
             anchor_point: tuple[float, float],
-            size: tuple[float, float],
-            height: float | None = None,
-            v_anchor: float | None = None,
+            length: float,
+            thickness: float,
             orientation_angle: float = 0,
-            color: str = '#D3D3D3',
+            color: str = 'grey',
             label: str | None = None,
             id: str | None = None,
+            v_anchor: float | None = None,
+            height: float | None = None,
+            textures: dict | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
+            orientation_angle=orientation_angle,
+            length=length,
+            thickness=thickness,
             color=color,
             label=label,
-            v_anchor=v_anchor,
-            height=height if height is not None else self._default_height(),
             id=id,
+            v_anchor=v_anchor,
+            height=height,
+            textures=textures,
         )
-        self.x_axis_size       = size[0]
-        self.z_axis_size       = size[1]
-        self.orientation_angle = orientation_angle
 
     def draw(self, ax: matplotlib.axes.Axes) -> None:
-        """No 2-D drawing — gable end panels are 3-D only."""
-        pass
+        """Draw the footprint as a hollow rectangle with dashed edges."""
+        draw_color = self.get_draw_color()
+        if draw_color is None:
+            return
+
+        patch = Rectangle(
+            self.anchor_point,
+            self.length,
+            self.thickness,
+            angle=self.orientation_angle,
+            fill=False,
+            edgecolor=draw_color,
+            linewidth=self.EDGE_LINEWIDTH,
+            linestyle=self.EDGE_LINESTYLE,
+        )
+        patch.set_zorder(self.get_zorder())
+        ax.add_patch(patch)
+
+        render_label_and_id(
+            ax,
+            self,
+            type(self).__name__,
+            self.anchor_point,
+            self.orientation_angle,
+            label_prefix="__",
+            id_prefix="__",
+        )
 
 
-class GableEndWallLeft(_GableEndBase):
+class HalfGableEnd(_HalfGableEndBase):
     """
-    Left gable end wall: opaque triangular vertical panel at the left end of
-    a gable roof (x = 0 when ridge runs along X, z = 0 when along Z).
+    Half gable end wall: opaque wall with a sloped top, closing one half of
+    the end of a gable roof.
 
-    Use the same parameters as the matching GableRoof to ensure a perfect fit.
-
-    YAML type: ``gable_end_wall_left``
+    YAML type: ``half_gable_end``
     """
-    _gable_end_right = False
 
 
-class GableEndWallRight(_GableEndBase):
+class HalfGableEndGlass(_HalfGableEndBase):
     """
-    Right gable end wall: opaque triangular panel at the right end.
+    Half gable end glass: transparent variant of ``HalfGableEnd`` for glazed
+    gable ends or winter gardens.
 
-    YAML type: ``gable_end_wall_right``
+    YAML type: ``half_gable_end_glass``
     """
-    _gable_end_right = True
-
-
-class GableEndGlassLeft(_GableEndBase):
-    """
-    Left gable end glass panel: transparent triangular panel at the left end
-    of a gable roof — for glazed gable ends or winter gardens.
-
-    YAML type: ``gable_end_glass_left``
-    """
-    _gable_end_right = False
-
-
-class GableEndGlassRight(_GableEndBase):
-    """
-    Right gable end glass panel: transparent triangular panel at the right end.
-
-    YAML type: ``gable_end_glass_right``
-    """
-    _gable_end_right = True
