@@ -83,7 +83,7 @@ elements:
 
 ## Non-Box Geometry (`texture_scale`)
 
-Roofs (all roof elements, including octants; `_generate_downhill_uvs_expanded`) keep the image upright on every face: its vertical axis runs up the slope, its bottom edge sits on the lowest point of the face (the eave, or the valley point of an internal octant) and it is not mirrored when seen from outside. Triangles in one plane share one UV frame, so the two triangles of a gable slope show one continuous texture. Roofs use a fixed `texture_scale` of 3.0 (metres per image).
+Roofs (all roof elements, including octants; `_generate_downhill_uvs_expanded`) keep the image upright on every face: its vertical axis runs up the slope, its bottom edge sits on the lowest point of the face (the eave, or the valley point of an internal octant) and it is not mirrored when seen from outside. The horizontal texture position is measured from a fixed world origin, so faces in one plane show one continuous texture: the two triangles of a gable slope, and also separate elements such as the left and right octant that form one pyramid face. Roofs use a fixed `texture_scale` of 3.0 (metres per image).
 
 Other sloped meshes (`_generate_slope_uvs_expanded`) give each triangle its own UV space, with U along its first edge and V perpendicular in the face plane. Distances in metres are divided by `texture_scale` (1.0 if unset).
 

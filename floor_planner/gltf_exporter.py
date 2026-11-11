@@ -1366,10 +1366,14 @@ class GLTFExporter:
         On every face the image's vertical axis runs up the slope (the steepest
         direction in the face plane) and its bottom edge sits on the lowest point
         of the face; the horizontal axis runs to the right as seen from outside
-        the face, so the image is not mirrored.  Triangles that lie in the same
-        plane (e.g. the two triangles of a gable slope) share one UV frame, so the
-        texture continues across them without a seam.  Horizontal faces have no
-        "down"; there the image's up is world +Z (plan "down", i.e. -y in the plan).
+        the face, so the image is not mirrored.  Horizontal faces have no "down";
+        there the image's up is world +Z (plan "down", i.e. -y in the plan).
+
+        No seams within a plane: U is measured from a world-fixed origin (the
+        horizontal axis depends only on the plane's normal), and V from the
+        lowest point of the plane.  So the two triangles of a gable slope, and
+        coplanar pieces of different elements (e.g. the left and right octant
+        that form one pyramid face), show one continuous texture.
 
         glTF puts UV (0, 0) at the top-left of the image, so V grows downwards:
         the lowest point of a face gets V = 1 and V falls going up the slope.
@@ -1394,7 +1398,7 @@ class GLTFExporter:
 
         # Frame (right, up) of every triangle; triangles are grouped by plane
         frames = []
-        plane_extents: Dict[tuple, list] = {}
+        plane_bottoms: Dict[tuple, float] = {}  # lowest V-axis coordinate per plane
         for i0, i1, i2 in indices:
             p0, p1, p2 = (np.array(vertices[i], dtype=np.float64) for i in (i0, i1, i2))
             normal = np.cross(p1 - p0, p2 - p0)
@@ -1408,12 +1412,9 @@ class GLTFExporter:
             up /= np.linalg.norm(up)
             right = np.cross(up, normal)
             plane = (tuple(np.round(normal, 4)), round(float(np.dot(normal, p0)), 4))
-            us = [float(np.dot(p, right)) for p in (p0, p1, p2)]
-            vs = [float(np.dot(p, up)) for p in (p0, p1, p2)]
+            lowest = min(float(np.dot(p, up)) for p in (p0, p1, p2))
             frames.append((plane, right, up))
-            extent = plane_extents.setdefault(plane, [min(us), min(vs)])
-            extent[0] = min(extent[0], *us)
-            extent[1] = min(extent[1], *vs)
+            plane_bottoms[plane] = min(plane_bottoms.get(plane, lowest), lowest)
 
         expanded_vertices: list[tuple[float, float, float]] = []
         remapped_indices: list[tuple[int, int, int]] = []
@@ -1427,8 +1428,8 @@ class GLTFExporter:
                     texcoords.append((0.0, 0.0))
                     continue
                 plane, right, up = frame
-                u_min, v_min = plane_extents[plane]
-                texcoords.append(((float(np.dot(point, right)) - u_min) / texture_scale,
+                v_min = plane_bottoms[plane]
+                texcoords.append((float(np.dot(point, right)) / texture_scale,
                                   1.0 - (float(np.dot(point, up)) - v_min) / texture_scale))
             remapped_indices.append((base, base + 1, base + 2))
 

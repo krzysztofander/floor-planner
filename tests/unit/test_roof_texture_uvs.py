@@ -80,3 +80,20 @@ def test_gable_slope_has_no_seam_between_its_triangles(tmp_path):
             if key in seen:
                 assert uv == pytest.approx(seen[key])
             seen[key] = uv
+
+
+@pytest.mark.parametrize('angle', [0, 90, 180, 270, 30])
+def test_coplanar_octants_have_no_seam(angle, tmp_path):
+    """The left and right octant that form one pyramid face show one continuous texture."""
+    shared = {}
+    for cls in (HippedRoofOctantLeft, HippedRoofOctantRight):
+        roof = cls(anchor_point=(5.0, 5.0), size=(5, 5), height=2.5, orientation_angle=angle)
+        expanded, remapped, texcoords = _uvs(roof, tmp_path)
+        tri = remapped[0]  # the outer slope
+        # Millimetre keys: each element gets a tiny unique v_anchor offset (z-fighting guard)
+        shared[cls] = {tuple(np.round(expanded[i], 3)): np.array(texcoords[i]) for i in tri}
+    left, right = shared.values()
+    common = set(left) & set(right)
+    assert len(common) == 2   # apex and eave midpoint
+    for point in common:
+        assert left[point] == pytest.approx(right[point], abs=1e-4)
