@@ -1354,6 +1354,86 @@ class GLTFExporter:
         
         return expanded_vertices, remapped_indices, texcoords
     
+    def _generate_downhill_uvs_expanded(
+        self,
+        element,
+        vertices: list[tuple[float, float, float]],
+        indices: list[tuple[int, int, int]],
+    ) -> tuple[list[tuple[float, float, float]], list[tuple[int, int, int]], list[tuple[float, float]]]:
+        """
+        Generate UV coordinates that keep the texture upright on sloped faces (roofs).
+
+        On every face the image's vertical axis runs up the slope (the steepest
+        direction in the face plane) and its bottom edge sits on the lowest point
+        of the face; the horizontal axis runs to the right as seen from outside
+        the face, so the image is not mirrored.  Triangles that lie in the same
+        plane (e.g. the two triangles of a gable slope) share one UV frame, so the
+        texture continues across them without a seam.  Horizontal faces have no
+        "down"; there the image's up is world +Z (plan "down", i.e. -y in the plan).
+
+        glTF puts UV (0, 0) at the top-left of the image, so V grows downwards:
+        the lowest point of a face gets V = 1 and V falls going up the slope.
+        Distances in metres are divided by ``texture_scale`` (1.0 if unset).
+
+        Each triangle gets its own 3 vertices (flat normals).
+
+        Args:
+            element:   Source element (read ``texture_scale`` from it).
+            vertices:  Flat vertex list referenced by ``indices``.
+            indices:   List of (i0, i1, i2) triangle index triples.
+
+        Returns:
+            (expanded_vertices, remapped_indices, texcoords)
+        """
+        texture_scale = getattr(element, 'texture_scale', None)
+        if not texture_scale or texture_scale <= 0:
+            texture_scale = 1.0
+
+        world_up = np.array([0.0, 1.0, 0.0])
+        flat_up = np.array([0.0, 0.0, 1.0])   # "up" of the image on horizontal faces
+
+        # Frame (right, up) of every triangle; triangles are grouped by plane
+        frames = []
+        plane_extents: Dict[tuple, list] = {}
+        for i0, i1, i2 in indices:
+            p0, p1, p2 = (np.array(vertices[i], dtype=np.float64) for i in (i0, i1, i2))
+            normal = np.cross(p1 - p0, p2 - p0)
+            length = np.linalg.norm(normal)
+            if length < 1e-12:
+                frames.append(None)  # degenerate triangle
+                continue
+            normal /= length
+            up_ref = world_up if abs(normal[1]) < 0.999 else flat_up
+            up = up_ref - np.dot(up_ref, normal) * normal
+            up /= np.linalg.norm(up)
+            right = np.cross(up, normal)
+            plane = (tuple(np.round(normal, 4)), round(float(np.dot(normal, p0)), 4))
+            us = [float(np.dot(p, right)) for p in (p0, p1, p2)]
+            vs = [float(np.dot(p, up)) for p in (p0, p1, p2)]
+            frames.append((plane, right, up))
+            extent = plane_extents.setdefault(plane, [min(us), min(vs)])
+            extent[0] = min(extent[0], *us)
+            extent[1] = min(extent[1], *vs)
+
+        expanded_vertices: list[tuple[float, float, float]] = []
+        remapped_indices: list[tuple[int, int, int]] = []
+        texcoords: list[tuple[float, float]] = []
+        for (i0, i1, i2), frame in zip(indices, frames):
+            base = len(expanded_vertices)
+            for i in (i0, i1, i2):
+                point = np.array(vertices[i], dtype=np.float64)
+                expanded_vertices.append(tuple(vertices[i]))
+                if frame is None:
+                    texcoords.append((0.0, 0.0))
+                    continue
+                plane, right, up = frame
+                u_min, v_min = plane_extents[plane]
+                texcoords.append(((float(np.dot(point, right)) - u_min) / texture_scale,
+                                  1.0 - (float(np.dot(point, up)) - v_min) / texture_scale))
+            remapped_indices.append((base, base + 1, base + 2))
+
+        return expanded_vertices, remapped_indices, texcoords
+
     def _generate_slope_uvs_expanded(
         self,
         element,
@@ -1753,8 +1833,13 @@ class GLTFExporter:
                 texcoords = self._generate_wall_opening_uvs(
                     element, vertices, indices, face_groups, resolved_faces
                 )
+            elif getattr(element, '_downhill_uvs', False):
+                # Roofs: image upright on every face, its bottom at the lowest point
+                expanded_vertices, remapped_indices, texcoords = self._generate_downhill_uvs_expanded(
+                    element, vertices, indices
+                )
             else:
-                # Roofs and other slope geometry: per-face UV expansion
+                # Other slope geometry: per-face UV expansion
                 # (respects texture_scale and maps correctly onto angled surfaces)
                 expanded_vertices, remapped_indices, texcoords = self._generate_slope_uvs_expanded(
                     element, vertices, indices

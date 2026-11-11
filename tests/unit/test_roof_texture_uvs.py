@@ -1,0 +1,82 @@
+"""Unit tests: roof textures stay upright, image bottom at the lowest point (GLTFExporter._generate_downhill_uvs_expanded)."""
+
+import numpy as np
+import pytest
+
+from floor_planner.elements import (GableRoof, HippedRoof, SingleSlopeRoof, HippedRoofOctantLeft,
+                                    HippedRoofOctantRight, HippedInternalOctantLeft, HippedInternalOctantRight)
+from floor_planner.gltf_exporter import GLTFExporter
+
+ROOFS = [
+    (GableRoof, {'size': (10, 6), 'orientation_angle': 0}),
+    (GableRoof, {'size': (10, 6), 'orientation_angle': 90, 'extension_a': 0.5}),
+    (GableRoof, {'size': (6, 10)}),
+    (HippedRoof, {'size': (10, 6), 'orientation_angle': 30}),
+    (SingleSlopeRoof, {'size': (8, 6), 'orientation_angle': 200}),
+    (HippedRoofOctantLeft, {'size': (5, 5), 'orientation_angle': 90}),
+    (HippedRoofOctantRight, {'size': (5, 5), 'orientation_angle': 0}),
+    (HippedInternalOctantLeft, {'size': (5, 5), 'orientation_angle': 180}),
+    (HippedInternalOctantRight, {'size': (5, 5), 'orientation_angle': 270}),
+]
+
+
+def _uvs(roof, tmp_path):
+    vertices, indices, _ = roof.generate_vertices_and_indices()
+    exporter = GLTFExporter(tmp_path)
+    return exporter._generate_downhill_uvs_expanded(roof, vertices, indices)
+
+
+def _triangles(expanded, remapped, texcoords):
+    for tri in remapped:
+        points = [np.array(expanded[i]) for i in tri]
+        normal = np.cross(points[1] - points[0], points[2] - points[0])
+        if np.linalg.norm(normal) < 1e-12:
+            continue
+        yield points, [np.array(texcoords[i]) for i in tri], normal / np.linalg.norm(normal)
+
+
+@pytest.mark.parametrize('cls, kwargs', ROOFS)
+def test_image_is_upright_on_every_face(cls, kwargs, tmp_path):
+    roof = cls(anchor_point=(3.0, 4.0), height=2.0, **kwargs)
+    scale = roof.texture_scale
+    for points, uvs, normal in _triangles(*_uvs(roof, tmp_path)):
+        if abs(normal[1]) > 0.999:
+            continue  # horizontal faces have no "down"
+        up = np.array([0.0, 1.0, 0.0]) - normal[1] * normal
+        up /= np.linalg.norm(up)
+        right = np.cross(up, normal)
+        for k in (1, 2):
+            d_pos, d_uv = points[k] - points[0], uvs[k] - uvs[0]
+            # V falls going up the slope (glTF: V grows towards the image bottom), U grows to the right
+            assert d_uv[1] == pytest.approx(-np.dot(d_pos, up) / scale, abs=1e-9)
+            assert d_uv[0] == pytest.approx(np.dot(d_pos, right) / scale, abs=1e-9)
+
+
+@pytest.mark.parametrize('cls, kwargs', ROOFS)
+def test_image_bottom_at_lowest_point_of_each_slope(cls, kwargs, tmp_path):
+    roof = cls(anchor_point=(3.0, 4.0), height=2.0, **kwargs)
+    expanded, remapped, texcoords = _uvs(roof, tmp_path)
+    # Outer (weather) surface triangles: normals pointing up
+    outer = [(points, uvs) for points, uvs, normal in _triangles(expanded, remapped, texcoords)
+             if normal[1] > 0.01]
+    assert outer
+    lowest = min(p[1] for points, _ in outer for p in points)
+    for points, uvs in outer:
+        for point, uv in zip(points, uvs):
+            if point[1] == pytest.approx(lowest, abs=1e-9):
+                assert uv[1] == pytest.approx(1.0)
+            assert uv[1] <= 1.0 + 1e-9
+
+
+def test_gable_slope_has_no_seam_between_its_triangles(tmp_path):
+    roof = GableRoof(anchor_point=(0, 0), size=(10, 6), height=2.0, orientation_angle=0)
+    expanded, remapped, texcoords = _uvs(roof, tmp_path)
+    # The same corner of one plane gets the same UV in every triangle of that plane
+    seen = {}
+    for points, uvs, normal in _triangles(expanded, remapped, texcoords):
+        plane = tuple(np.round(normal, 4))
+        for point, uv in zip(points, uvs):
+            key = (plane, tuple(np.round(point, 6)))
+            if key in seen:
+                assert uv == pytest.approx(seen[key])
+            seen[key] = uv

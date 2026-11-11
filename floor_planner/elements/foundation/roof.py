@@ -59,6 +59,9 @@ class _RoofBase(Element):
 
     default_layer = 'roof'
 
+    # 3D export: textures stay upright on every face, image bottom at the lowest point
+    _downhill_uvs = True
+
     # 2D line styles shared by all roof elements
     EDGE_LINEWIDTH = 1.5           # footprint / ridge / hip edges
     EDGE_LINESTYLE = '--'

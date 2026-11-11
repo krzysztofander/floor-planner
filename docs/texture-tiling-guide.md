@@ -83,7 +83,9 @@ elements:
 
 ## Non-Box Geometry (`texture_scale`)
 
-Roofs and other sloped meshes (`_generate_slope_uvs_expanded`) give each triangle its own UV space, with U along its first edge and V perpendicular in the face plane. Distances in metres are divided by `texture_scale` (1.0 if unset). Roofs use a fixed 3.0.
+Roofs (all roof elements, including octants; `_generate_downhill_uvs_expanded`) keep the image upright on every face: its vertical axis runs up the slope, its bottom edge sits on the lowest point of the face (the eave, or the valley point of an internal octant) and it is not mirrored when seen from outside. Triangles in one plane share one UV frame, so the two triangles of a gable slope show one continuous texture. Roofs use a fixed `texture_scale` of 3.0 (metres per image).
+
+Other sloped meshes (`_generate_slope_uvs_expanded`) give each triangle its own UV space, with U along its first edge and V perpendicular in the face plane. Distances in metres are divided by `texture_scale` (1.0 if unset).
 
 External `model_*` elements accept `texture_scale`, but a loaded model keeps its own UVs, so the value has no effect on them.
 
