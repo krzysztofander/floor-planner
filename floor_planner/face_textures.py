@@ -1,5 +1,5 @@
 """
-Per-face textures and lighting for box-like elements (fine-grained-textures-for-boxes).
+Per-face textures and lighting (fine-grained-textures-for-boxes, fine-grained-textures-for-roofs).
 
 Box elements (``RectangularGeometry3D``) accept a ``textures`` YAML structure:
 
@@ -15,6 +15,11 @@ Each property of a face is resolved through these levels (first one that sets it
     box face:    face entry    -> sides (vertical faces) -> default -> class default -> .mtl -> built-in
     extra face:  extras.<name>                            -> default -> class default -> .mtl -> built-in
 
+Which face names and groups an element type accepts is set by its ``FaceSchema``
+(``FaceTexturesMixin._face_schema``); boxes use ``BOX_SCHEMA`` (the six box faces,
+the ``sides`` group and ``extras``). The chain of a face lists the entries of the
+groups that contain it between the face entry and ``default``.
+
 See docs/features/fine-grained-textures-for-boxes.md.
 """
 
@@ -25,8 +30,54 @@ from pathlib import Path
 
 BOX_FACES = ('front', 'back', 'left', 'right', 'top', 'bottom')
 SIDE_FACES = ('front', 'back', 'left', 'right')
-GROUP_KEYS = ('default', 'sides')
+DEFAULT_KEY = 'default'
 EXTRAS_KEY = 'extras'
+
+
+@dataclass(frozen=True)
+class FaceSchema:
+    """
+    Face names and groups that the ``textures`` structure of an element type accepts.
+
+    :param faces:
+        names of the element's faces (keys of ``textures`` that address one face)
+    :param groups:
+        group name -> member faces, in the order groups are searched (e.g. ``sides``);
+        ``default`` is implicit and covers every face
+    :param allow_extras:
+        whether ``textures.extras`` (free face names) is accepted
+    """
+
+    faces: tuple[str, ...]
+    groups: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    allow_extras: bool = False
+
+    def __post_init__(self):
+        names = [DEFAULT_KEY, EXTRAS_KEY, *self.faces, *(group for group, _ in self.groups)]
+        if len(names) != len(set(names)):
+            raise ValueError(f"FaceSchema: duplicate names in {names}")
+        for group, members in self.groups:
+            unknown = set(members) - set(self.faces)
+            if unknown:
+                raise ValueError(f"FaceSchema: group {group!r} has unknown faces {sorted(unknown)}")
+
+    @property
+    def group_names(self) -> tuple[str, ...]:
+        """Names of the groups (without ``default``)."""
+        return tuple(group for group, _ in self.groups)
+
+    @property
+    def reserved(self) -> set[str]:
+        """Names that cannot be used as extra face names."""
+        return {DEFAULT_KEY, EXTRAS_KEY, *self.faces, *self.group_names}
+
+    def groups_of(self, face: str) -> tuple[str, ...]:
+        """Names of the groups that contain ``face``, in search order."""
+        return tuple(group for group, members in self.groups if face in members)
+
+
+# Box elements: six faces, ``sides`` = the four vertical faces, free extra faces
+BOX_SCHEMA = FaceSchema(BOX_FACES, (('sides', SIDE_FACES),), allow_extras=True)
 
 
 class _Unset:
@@ -139,15 +190,23 @@ _EMPTY = FaceSpec()
 class FaceTextures:
     """Validated ``textures`` structure of one element (or one class default)."""
 
-    def __init__(self, default: FaceSpec = _EMPTY, sides: FaceSpec = _EMPTY,
-                 faces: dict[str, FaceSpec] | None = None, extras: dict[str, FaceSpec] | None = None):
+    def __init__(self, default: FaceSpec = _EMPTY, groups: dict[str, FaceSpec] | None = None,
+                 faces: dict[str, FaceSpec] | None = None, extras: dict[str, FaceSpec] | None = None,
+                 schema: FaceSchema = BOX_SCHEMA):
         self.default = default
-        self.sides = sides
+        self.groups = groups or {}
         self.faces = faces or {}
         self.extras = extras or {}
+        self.schema = schema
+
+    @property
+    def sides(self) -> FaceSpec:
+        """The ``sides`` entry of a box structure (empty if not set)."""
+        return self.groups.get('sides', _EMPTY)
 
     @classmethod
-    def from_yaml(cls, data: dict | None, where: str = 'textures') -> 'FaceTextures':
+    def from_yaml(cls, data: dict | None, where: str = 'textures',
+                  schema: FaceSchema = BOX_SCHEMA) -> 'FaceTextures':
         """
         Validate a ``textures`` structure.
 
@@ -155,47 +214,54 @@ class FaceTextures:
             mapping from YAML, or ``None`` for an element without ``textures``
         :param where:
             location used in error messages
+        :param schema:
+            face names and groups of the element type (default: box)
         :raises ValueError:
             for unknown face names, invalid entries or invalid ``extras`` names
         """
         if data is None:
-            return cls()
+            return cls(schema=schema)
         if not isinstance(data, dict):
             raise ValueError(f"{where}: expected a mapping, got {data!r}")
 
-        allowed = set(GROUP_KEYS) | set(BOX_FACES) | {EXTRAS_KEY}
+        allowed = {DEFAULT_KEY, *schema.group_names, *schema.faces}
+        if schema.allow_extras:
+            allowed.add(EXTRAS_KEY)
         unknown = set(data) - allowed
         if unknown:
+            hint = f" (put other face names under '{EXTRAS_KEY}')" if schema.allow_extras else ""
             raise ValueError(
-                f"{where}: unknown face(s) {sorted(unknown)}; allowed: {sorted(allowed)} "
-                f"(put other face names under '{EXTRAS_KEY}')"
+                f"{where}: unknown face(s) {sorted(unknown)}; allowed: {sorted(allowed)}{hint}"
             )
 
-        extras_data = data.get(EXTRAS_KEY) or {}
-        if not isinstance(extras_data, dict):
-            raise ValueError(f"{where}.{EXTRAS_KEY}: expected a mapping, got {extras_data!r}")
-        reserved = set(GROUP_KEYS) | set(BOX_FACES) | {EXTRAS_KEY}
         extras = {}
-        for name, entry in extras_data.items():
-            if not isinstance(name, str) or not name:
-                raise ValueError(f"{where}.{EXTRAS_KEY}: invalid face name {name!r}")
-            if name in reserved:
-                raise ValueError(f"{where}.{EXTRAS_KEY}.{name}: '{name}' is not allowed as an extra face name")
-            extras[name] = FaceSpec.from_yaml(entry, f"{where}.{EXTRAS_KEY}.{name}")
+        if schema.allow_extras:
+            extras_data = data.get(EXTRAS_KEY) or {}
+            if not isinstance(extras_data, dict):
+                raise ValueError(f"{where}.{EXTRAS_KEY}: expected a mapping, got {extras_data!r}")
+            reserved = schema.reserved
+            for name, entry in extras_data.items():
+                if not isinstance(name, str) or not name:
+                    raise ValueError(f"{where}.{EXTRAS_KEY}: invalid face name {name!r}")
+                if name in reserved:
+                    raise ValueError(f"{where}.{EXTRAS_KEY}.{name}: '{name}' is not allowed as an extra face name")
+                extras[name] = FaceSpec.from_yaml(entry, f"{where}.{EXTRAS_KEY}.{name}")
 
         return cls(
-            default=FaceSpec.from_yaml(data.get('default'), f"{where}.default"),
-            sides=FaceSpec.from_yaml(data.get('sides'), f"{where}.sides"),
-            faces={face: FaceSpec.from_yaml(data[face], f"{where}.{face}") for face in BOX_FACES if face in data},
+            default=FaceSpec.from_yaml(data.get(DEFAULT_KEY), f"{where}.{DEFAULT_KEY}"),
+            groups={group: FaceSpec.from_yaml(data[group], f"{where}.{group}")
+                    for group in schema.group_names if group in data},
+            faces={face: FaceSpec.from_yaml(data[face], f"{where}.{face}")
+                   for face in schema.faces if face in data},
             extras=extras,
+            schema=schema,
         )
 
     def chain(self, name: str) -> list[FaceSpec]:
         """Return the entries that apply to face ``name``, most specific first."""
-        if name in BOX_FACES:
+        if name in self.schema.faces:
             specs = [self.faces.get(name, _EMPTY)]
-            if name in SIDE_FACES:
-                specs.append(self.sides)
+            specs += [self.groups.get(group, _EMPTY) for group in self.schema.groups_of(name)]
         else:
             specs = [self.extras.get(name, _EMPTY)]
         specs.append(self.default)
@@ -203,8 +269,51 @@ class FaceTextures:
 
     def is_empty(self) -> bool:
         """True if no entry sets anything."""
-        specs = [self.default, self.sides, *self.faces.values(), *self.extras.values()]
+        specs = [self.default, *self.groups.values(), *self.faces.values(), *self.extras.values()]
         return all(spec == _EMPTY for spec in specs)
+
+
+class FaceTexturesMixin:
+    """
+    Per-face ``textures`` support for an element class.
+
+    The class sets ``_face_schema`` (accepted face names and groups), optionally a
+    class default ``_default_textures`` (same format as YAML) and ``_extra_faces``
+    (names in ``textures.extras`` it reads). The element's ``__init__`` calls
+    ``_init_face_textures(textures)``.
+    """
+
+    # Face names and groups accepted in ``textures``
+    _face_schema: FaceSchema = BOX_SCHEMA
+    # Class-level default ``textures`` structure (same format as YAML); None = no defaults
+    _default_textures: dict | None = None
+    # Names in ``textures.extras`` that this element type reads (e.g. wall opening reveals)
+    _extra_faces: tuple[str, ...] = ()
+
+    def _init_face_textures(self, textures: dict | None) -> None:
+        """
+        Validate and store the element's ``textures`` structure.
+
+        :param textures:
+            ``textures`` mapping from YAML, or None
+        :raises ValueError:
+            if the structure is invalid
+        """
+        self.face_textures = FaceTextures.from_yaml(textures, schema=self._face_schema)
+
+    def get_face_textures(self) -> FaceTextures:
+        """Return the element's ``textures`` structure (empty if not set)."""
+        return getattr(self, 'face_textures', None) or FaceTextures(schema=self._face_schema)
+
+    @classmethod
+    def get_default_face_textures(cls) -> FaceTextures:
+        """Return the validated class default ``textures`` structure (cached per class)."""
+        cache = cls.__dict__.get('_default_face_textures_cache')
+        if cache is None:
+            cache = FaceTextures.from_yaml(cls._default_textures, f"{cls.__name__}._default_textures",
+                                           schema=cls._face_schema)
+            cls._default_face_textures_cache = cache
+        return cache
 
 
 @dataclass(frozen=True)
@@ -239,7 +348,7 @@ def resolve_face(name: str, element_textures: FaceTextures, class_textures: Face
     Resolve the look of face ``name``.
 
     :param name:
-        box face name (``front``, ``back``, ...) or extra face name
+        face name of the element's schema (``front``, ``back``, ...) or extra face name
     :param element_textures:
         the element's ``textures`` structure
     :param class_textures:
@@ -313,9 +422,12 @@ def uv_repeats(resolved: ResolvedFace, width: float, height: float) -> tuple[flo
 __all__ = [
     'BOX_FACES',
     'SIDE_FACES',
+    'BOX_SCHEMA',
     'UNSET',
+    'FaceSchema',
     'FaceSpec',
     'FaceTextures',
+    'FaceTexturesMixin',
     'ResolvedFace',
     'resolve_face',
     'uv_repeats',

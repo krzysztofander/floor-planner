@@ -13,7 +13,7 @@ from abc import ABC, abstractmethod
 import math
 from typing import TYPE_CHECKING
 
-from .face_textures import FaceTextures
+from .face_textures import FaceTexturesMixin
 from .utils import rotate_point
 
 if TYPE_CHECKING:
@@ -91,7 +91,7 @@ class Generate3DMixin(ABC):
         pass
 
 
-class RectangularGeometry3D(Generate3DMixin):
+class RectangularGeometry3D(FaceTexturesMixin, Generate3DMixin):
     """
     3D geometry generation for rectangular elements (walls, doors, windows, furniture).
     
@@ -109,38 +109,13 @@ class RectangularGeometry3D(Generate3DMixin):
     ``_default_textures`` and then to the element type's ``.mtl`` file.
     """
 
-    # Class-level default ``textures`` structure (same format as YAML); None = no defaults
-    _default_textures: dict | None = None
-    # Names in ``textures.extras`` that this element type reads (e.g. wall opening reveals)
-    _extra_faces: tuple[str, ...] = ()
+    # ``textures`` support (_face_schema = box faces, _default_textures, _extra_faces,
+    # _init_face_textures(), get_face_textures(), ...) comes from FaceTexturesMixin.
+
     # True when every face has its own vertices (not the 8-vertex box): the exporter then
     # projects UVs and assigns per-face materials face by face (vessels, half gable ends)
     _planar_faces: bool = False
 
-    def _init_face_textures(self, textures: dict | None) -> None:
-        """
-        Validate and store the element's ``textures`` structure.
-
-        :param textures:
-            ``textures`` mapping from YAML, or None
-        :raises ValueError:
-            if the structure is invalid
-        """
-        self.face_textures = FaceTextures.from_yaml(textures)
-
-    def get_face_textures(self) -> FaceTextures:
-        """Return the element's ``textures`` structure (empty if not set)."""
-        return getattr(self, 'face_textures', None) or FaceTextures()
-
-    @classmethod
-    def get_default_face_textures(cls) -> FaceTextures:
-        """Return the validated class default ``textures`` structure (cached per class)."""
-        cache = cls.__dict__.get('_default_face_textures_cache')
-        if cache is None:
-            cache = FaceTextures.from_yaml(cls._default_textures, f"{cls.__name__}._default_textures")
-            cls._default_face_textures_cache = cache
-        return cache
-    
     def _get_3d_thickness(self) -> float:
         """Depth of the 3D box (local Z); ``thickness`` unless a subclass needs a different one."""
         return self.thickness
