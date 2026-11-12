@@ -13,25 +13,26 @@ Parameter reference for the YAML element types of floor_planner, except landscap
 8. [Room Surfaces (Floor & Ceiling)](#room-surfaces-floor--ceiling)
 9. [Groups](#groups)
 10. [Group Templates](#group-templates)
-11. [Roofs](#roofs)
-12. [Furniture - Storage](#furniture---storage)
-13. [Furniture - Beds](#furniture---beds)
-14. [Furniture - Appliances](#furniture---appliances)
-15. [Furniture - Bathroom](#furniture---bathroom)
-16. [Furniture - General](#furniture---general)
-17. [Furniture - Decorations](#furniture---decorations)
-18. [Devices](#devices)
-19. [External Models - Common](#external-models---common)
-20. [External Models - Windows and Doors](#external-models---windows-and-doors)
-21. [External Models - Furniture](#external-models---furniture)
-22. [External Models - Vegetation](#external-models---vegetation)
-23. [Composite Elements](#composite-elements)
-24. [Glass Structures](#glass-structures)
-25. [Common Parameter Notes](#common-parameter-notes)
-26. [Vertical Positioning (v_anchor and height)](#vertical-positioning-v_anchor-and-height)
-27. [3D Visualization Parameters](#3d-visualization-parameters)
-28. [Floor Plan v_anchor (3D Elevation)](#floor-plan-v_anchor-3d-elevation)
-29. [Floor Plan Layers](#floor-plan-layers)
+11. [Includes](#includes)
+12. [Roofs](#roofs)
+13. [Furniture - Storage](#furniture---storage)
+14. [Furniture - Beds](#furniture---beds)
+15. [Furniture - Appliances](#furniture---appliances)
+16. [Furniture - Bathroom](#furniture---bathroom)
+17. [Furniture - General](#furniture---general)
+18. [Furniture - Decorations](#furniture---decorations)
+19. [Devices](#devices)
+20. [External Models - Common](#external-models---common)
+21. [External Models - Windows and Doors](#external-models---windows-and-doors)
+22. [External Models - Furniture](#external-models---furniture)
+23. [External Models - Vegetation](#external-models---vegetation)
+24. [Composite Elements](#composite-elements)
+25. [Glass Structures](#glass-structures)
+26. [Common Parameter Notes](#common-parameter-notes)
+27. [Vertical Positioning (v_anchor and height)](#vertical-positioning-v_anchor-and-height)
+28. [3D Visualization Parameters](#3d-visualization-parameters)
+29. [Floor Plan v_anchor (3D Elevation)](#floor-plan-v_anchor-3d-elevation)
+30. [Floor Plan Layers](#floor-plan-layers)
 
 ---
 
@@ -485,7 +486,7 @@ Group templates are reusable group blueprints.  They are **never instantiated di
 
 Templates can be defined in two places:
 - the top-level `group_templates` key of the main config;
-- a `group_templates` key inside an external file referenced from `reusable_elements` (dict format with optional `group_templates` and `elements` keys). On a name collision, a file template overrides the main-config one.
+- a `group_templates` key inside an external file referenced from `reusable_elements` or included with `type: <file>.yml` (dict format with optional `group_templates` and `elements` keys; see [Includes](#includes)). On a name collision, a file template overrides the main-config one.
 
 Templates cannot be defined inside element lists.
 
@@ -573,6 +574,37 @@ floor_plans:
 **Note:** Templates are registered once per config load and are available to all groups (including nested ones) in all floor plans and reusable elements of that config file.
 
 ---
+
+## Includes
+
+An element entry whose `type` is a path to a YAML file (ending `.yml` or `.yaml`) is replaced by the elements of that file, in place and in order:
+
+```yaml
+elements:
+  - type: wall
+    ...
+  - type: rooms/kitchen.yml          # relative to the folder of this file
+  - type: /home/me/common/dims.yml   # absolute (~ is expanded too)
+```
+
+- **Where:** in any element list: a floor plan's `elements`, a `group`, a `room` (walls, windows, `floor` / `ceiling`, ...), a repeating group, a group template, inline `reusable_elements` and the files of `reusable_elements`.
+- **Variables:** includes are expanded when the YAML is loaded, before variables are resolved, so the included elements use the variables visible where they land: the global `vars` and the `vars` of every enclosing group or room, including the current values of a repetition. The same file included in two groups with different `vars` gives different results.
+- **The included file** holds a list of elements, or a mapping with `elements` (a list) and optionally `group_templates` (registered like those of [reusable element files](#defining-templates)). An empty file adds nothing. A file of the form `- type: group ...` adds a sub-group.
+- **Nesting:** an included file can include other files; its paths are relative to its own folder.
+- **The same file** can be included any number of times, in one or several parents. A file that includes itself, directly or through other files, is an error naming the chain (`a.yml -> b.yml -> a.yml`).
+- **No other keys** on the include entry (`vars`, `anchor_point`, `label`, `repeat_count`, ... are errors). To give included elements variables, an offset or a repetition, put the include in a group:
+
+```yaml
+- type: group
+  anchor_point: [5, 0]
+  vars: {okap: 0.7}
+  elements:
+    - type: roof/west_wing.yml   # uses okap
+```
+
+- **Names:** explicit `id`s and `label`s of a file included twice are repeated as written (inside a repeating group they get `_i<N>` as usual).
+- **Textures** named in included files are also searched relative to the folders of the included files.
+
 
 ## Roofs
 

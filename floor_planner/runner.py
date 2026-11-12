@@ -10,17 +10,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from collections import defaultdict
 
-import yaml
 
 from floor_planner import elements
 from floor_planner.floor_plan import FloorPlan
+from floor_planner.includes import YamlLoader
 from floor_planner.layers import BUILTIN_LAYERS, parse_layers, pop_layer
 from floor_planner.project import Project
 from floor_planner.markdown_report import generate_elements_report
 from floor_planner.state import reset_global_state
 from floor_planner.variables import validate_constants, resolve_constants, resolve_element_params
 
-def load_reusable_elements(reusable_elements_config: dict, config_dir: Path) -> tuple[dict, dict]:
+def load_reusable_elements(reusable_elements_config: dict, config_dir: Path,
+                           loader: YamlLoader | None = None) -> tuple[dict, dict]:
     """
     Load reusable elements from configuration, including external files.
 
@@ -36,6 +37,9 @@ def load_reusable_elements(reusable_elements_config: dict, config_dir: Path) -> 
         reusable_elements section from main config
     :param config_dir:
         directory containing the main config file (for resolving relative paths)
+    :param loader:
+        loader of the project run (expands includes in the external files);
+        a new one when None
     :return:
         tuple (elements_dict, extra_templates_dict) where
         *elements_dict* maps set names to their element lists and
@@ -47,6 +51,7 @@ def load_reusable_elements(reusable_elements_config: dict, config_dir: Path) -> 
 
     loaded_elements = {}
     extra_templates: dict = {}
+    loader = loader or YamlLoader()
 
     for set_name, content in reusable_elements_config.items():
         if isinstance(content, str):
@@ -58,8 +63,7 @@ def load_reusable_elements(reusable_elements_config: dict, config_dir: Path) -> 
 
             print(f"Loading reusable elements '{set_name}' from {content}")
 
-            with open(file_path) as ext_file:
-                external_content = yaml.load(ext_file, Loader=yaml.FullLoader)
+            external_content = loader.load(file_path)
 
             if isinstance(external_content, list):
                 # Original plain-list format
@@ -239,8 +243,9 @@ def run_project(config_path: str | Path, *, dpi: float | None = None) -> RunResu
     config_path = Path(config_path)
     config_dir = config_path.parent
 
-    with open(config_path) as config_file:
-        settings = yaml.load(config_file, Loader=yaml.FullLoader)
+    # Includes (element entries with `type: <file>.yml`) are expanded on loading
+    loader = YamlLoader()
+    settings = loader.load(config_path)
 
     # Reset process-wide state (element counter, IDs, options, templates, figures)
     reset_global_state()
@@ -265,19 +270,21 @@ def run_project(config_path: str | Path, *, dpi: float | None = None) -> RunResu
 
     # Load and register group templates (raw dicts, not instantiated).
     # Templates from the main config come first; templates found inside
-    # reusable element files are merged in afterwards (file templates win on
-    # name collision so that a dedicated file can override a global default).
+    # reusable element files and included files are merged in afterwards
+    # (file templates win on name collision so that a dedicated file can
+    # override a global default).
     config_templates = settings.get('group_templates', {})
 
     # Load reusable elements (including external files).
     # Also collects any group_templates sections embedded in those files.
     reusable_elements, file_templates = load_reusable_elements(
         settings.get('reusable_elements', {}),
-        config_dir
+        config_dir,
+        loader,
     )
 
     # Merge: config-level templates first, file-level templates override
-    elements.Group.register_templates({**config_templates, **file_templates})
+    elements.Group.register_templates({**config_templates, **file_templates, **loader.group_templates})
 
     # Track all elements for report
     all_elements = []
@@ -394,13 +401,15 @@ def run_project(config_path: str | Path, *, dpi: float | None = None) -> RunResu
         vis_dir_resolved = str(vis_dir_path)
 
     project_dpi = dpi if dpi is not None else settings['project']['dpi']
-    # Textures named in YAML are searched relative to the config, then to the reusable element files
+    # Textures named in YAML are searched relative to the config, then to the
+    # reusable element files, then to the included files
     yaml_dirs = [config_dir.resolve()]
-    for content in settings.get('reusable_elements', {}).values():
-        if isinstance(content, str):
-            file_dir = (config_dir / content).parent.resolve()
-            if file_dir not in yaml_dirs:
-                yaml_dirs.append(file_dir)
+    file_dirs = [(config_dir / content).parent for content in settings.get('reusable_elements', {}).values()
+                 if isinstance(content, str)]
+    for file_dir in [*file_dirs, *(path.parent for path in loader.included_files)]:
+        file_dir = file_dir.resolve()
+        if file_dir not in yaml_dirs:
+            yaml_dirs.append(file_dir)
     project = Project(floor_plans, project_dpi, vis_dir_resolved, yaml_dirs)
     result = RunResult(project=project)
     pdf_path = settings['project'].get('pdf_file')
