@@ -55,19 +55,51 @@ def test_image_is_upright_on_every_face(cls, kwargs, tmp_path):
 
 
 @pytest.mark.parametrize('cls, kwargs', ROOFS)
-def test_image_bottom_at_lowest_point_of_each_slope(cls, kwargs, tmp_path):
+def test_image_bottom_at_bottom_line_of_each_slope(cls, kwargs, tmp_path):
+    """Image bottom (V = 1) on the slope's lowest point, but not below the base level (eave extensions)."""
     roof = cls(anchor_point=(3.0, 4.0), height=2.0, **kwargs)
     expanded, remapped, texcoords = _uvs(roof, tmp_path)
     # Outer (weather) surface triangles: normals pointing up
     outer = [(points, uvs) for points, uvs, normal in _triangles(expanded, remapped, texcoords)
              if normal[1] > 0.01]
     assert outer
-    lowest = min(p[1] for points, _ in outer for p in points)
+    base = roof.v_anchor + roof.roof_thickness
+    bottom = max(min(p[1] for points, _ in outer for p in points), base)
     for points, uvs in outer:
         for point, uv in zip(points, uvs):
-            if point[1] == pytest.approx(lowest, abs=1e-9):
+            if point[1] == pytest.approx(bottom, abs=1e-9):
                 assert uv[1] == pytest.approx(1.0)
-            assert uv[1] <= 1.0 + 1e-9
+            elif point[1] > bottom:
+                assert uv[1] < 1.0
+            else:
+                assert uv[1] > 1.0     # extension below the base level
+
+
+ADJACENT = [
+    # (roof class, kwargs of the extended roof, kwargs of its neighbour along the ridge)
+    (GableRoof, {'orientation_angle': 0, 'size': (10, 6), 'extension_a': 0.8, 'extension_b': 0.3},
+     {'orientation_angle': 0, 'size': (10, 6)}),
+    (SingleSlopeRoof, {'orientation_angle': 0, 'size': (10, 6), 'extension': 0.7},
+     {'orientation_angle': 0, 'size': (10, 6)}),
+]
+
+
+@pytest.mark.parametrize('cls, extended, plain', ADJACENT)
+def test_extended_and_plain_roof_side_by_side_are_aligned(cls, extended, plain, tmp_path):
+    """Two roofs along the ridge, one with eave extensions: the textures meet without a step."""
+    first = cls(anchor_point=(0.0, 0.0), height=2.0, **extended)
+    second = cls(anchor_point=(10.0, 0.0), height=2.0, **plain)
+    uv_at = []
+    for roof in (first, second):
+        expanded, remapped, texcoords = _uvs(roof, tmp_path)
+        # Millimetre keys: each element gets a tiny unique v_anchor offset (z-fighting guard)
+        uv_at.append({(tuple(np.round(points[k], 3)), tuple(np.round(normal, 4))): uvs[k]
+                      for points, uvs, normal in _triangles(expanded, remapped, texcoords)
+                      if normal[1] > 0.01 for k in range(3)})
+    shared = set(uv_at[0]) & set(uv_at[1])
+    assert shared, "the roofs share no corner of a slope"
+    for key in shared:
+        assert uv_at[0][key] == pytest.approx(uv_at[1][key], abs=1e-4), key
 
 
 def test_gable_slope_has_no_seam_between_its_triangles(tmp_path):

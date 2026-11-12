@@ -1561,7 +1561,7 @@ In general `slope_side_a` faces the plan direction `orientation_angle − 90°` 
 
 **Hipped roof slopes** are named by the direction they face at `orientation_angle: 0` (`slope_front` down / −y, `slope_back` up / +y, `slope_left` −x, `slope_right` +x), for trapezoids and hip triangles alike, and turn with the element.
 
-**Texture orientation and scale.** On every face the image is upright: its bottom edge on the lowest point of the plane, its vertical axis up the slope, not mirrored seen from outside. `scale_meters` repeats along the true length of the slope, and coplanar pieces (e.g. two octants of one pyramid face) line up. `scale_relative: r` stretches each plane of a face over its bounding rectangle, r times per axis.
+**Texture orientation and scale.** On every face the image is upright: its bottom edge on the eave line of the roof without extensions (the lowest point of the plane, but not below `v_anchor`, or `v_anchor + roof_thickness` for the slopes), its vertical axis up the slope, not mirrored seen from outside. An eave extension continues the texture below that line, so an extended and a non-extended roof side by side show aligned textures. `scale_meters` repeats along the true length of the slope, and coplanar pieces (e.g. two octants of one pyramid face) line up. `scale_relative: r` stretches each plane of a face over its bounding rectangle, r times per axis.
 
 ```yaml
 - type: gable_roof

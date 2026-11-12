@@ -237,6 +237,7 @@ Width and height are those of the plane's bounding rectangle in its upright fram
 
 Details settled during implementation:
 
+- **Eave extensions do not move the texture** (changed after completion). The image bottom sits on the plane's lowest point, but not below the roof's base level (`v_anchor + roof_thickness` for `slopes`, `v_anchor` for `underside` / `edges`). An extension drops the eave below that level and the texture simply continues there, so an extended and a non-extended roof side by side are aligned. Roofs without extensions are unchanged; extended ones change in their UVs only.
 - **Pyramid winding fixed.** A square `hipped_roof` (pyramid) had its slope triangles wound so their normals pointed down into the roof: from above, the visible surface was the copy that is now `underside`. The pyramid now winds like the elongated hipped roof (normals up and out). A unit test checks for every roof type that `slopes` face up and `underside` faces down. None of the example scenes or the `rzuty` plans has a pyramid, so their output is unchanged.
 - **Old face group names removed.** `front_slope`, `left_hip`, `hips`, … are gone; nothing outside `geometry_3d.py` used them. `slopes` and `all` keep their meaning (now `slopes` = all outer triangles of every roof type).
 - **`scale_relative` extents** are taken per face and plane, so `edges` strips that happen to be coplanar are stretched together.

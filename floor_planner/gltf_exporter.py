@@ -1366,19 +1366,27 @@ class GLTFExporter:
         Generate UV coordinates that keep the texture upright on sloped faces (roofs).
 
         On every face the image's vertical axis runs up the slope (the steepest
-        direction in the face plane) and its bottom edge sits on the lowest point
-        of the face; the horizontal axis runs to the right as seen from outside
+        direction in the face plane) and its bottom edge sits on the bottom line
+        of the plane; the horizontal axis runs to the right as seen from outside
         the face, so the image is not mirrored.  Horizontal faces have no "down";
         there the image's up is world +Z (plan "down", i.e. -y in the plan).
 
+        Bottom line of a plane: its lowest point, but not below the roof's base
+        level - ``v_anchor + roof_thickness`` for the outer surface (``slopes``),
+        ``v_anchor`` for ``underside`` and ``edges``.  An eave extension (which
+        drops the eave below the base level) therefore does not move the
+        texture: it continues below the bottom line, and an extended and a
+        non-extended roof side by side show aligned textures.  Without
+        ``face_groups`` (or a ``v_anchor``) the plane's lowest point is used.
+
         glTF puts UV (0, 0) at the top-left of the image, so V grows downwards:
-        the lowest point of a plane gets V = 1 and V falls going up the slope.
+        the bottom line of a plane gets V = 1 and V falls going up the slope.
 
         The scale of each triangle comes from the resolved look of the face it
         belongs to (``face_groups`` + ``resolved_faces``):
 
         * ``scale_meters: m`` - U = world-anchored horizontal position / m,
-          V = 1 - height above the plane's lowest point (along the slope) / m.
+          V = 1 - distance above the plane's bottom line (along the slope) / m.
           No seams within a plane: the horizontal axis depends only on the
           plane's normal, so the two triangles of a gable slope, and coplanar
           pieces of different elements (e.g. the left and right octant that
@@ -1427,6 +1435,7 @@ class GLTFExporter:
         # Frame (right, up) of every triangle; triangles are grouped by plane
         frames = []
         plane_bottoms: Dict[tuple, float] = {}  # lowest V-axis coordinate per plane
+        plane_points: Dict[tuple, tuple] = {}   # plane -> (a point, up axis, first triangle) for its base level
         face_extents: Dict[tuple, list] = {}    # (face, plane) -> [u_min, u_max, v_min, v_max]
         for tri, (i0, i1, i2) in enumerate(indices):
             p0, p1, p2 = (np.array(vertices[i], dtype=np.float64) for i in (i0, i1, i2))
@@ -1445,9 +1454,22 @@ class GLTFExporter:
             vs = [float(np.dot(p, up)) for p in (p0, p1, p2)]
             frames.append((plane, right, up))
             plane_bottoms[plane] = min(plane_bottoms.get(plane, min(vs)), min(vs))
+            plane_points.setdefault(plane, (p0, up, tri))
             extent = face_extents.setdefault((triangle_face.get(tri), plane),
                                              [min(us), max(us), min(vs), max(vs)])
             extent[:] = [min(extent[0], *us), max(extent[1], *us), min(extent[2], *vs), max(extent[3], *vs)]
+
+        # Bottom line not below the roof's base level (eave extensions continue the texture)
+        v_anchor = getattr(element, 'v_anchor', None)
+        if face_groups and v_anchor is not None:
+            slope_triangles = set(face_groups.get('slopes', ()))
+            thickness = getattr(element, 'roof_thickness', 0.4) or 0.4
+            for plane, (point, up, tri) in plane_points.items():
+                if up[1] < 1e-6:
+                    continue  # horizontal plane: its "up" is not vertical
+                base = v_anchor + thickness if tri in slope_triangles else v_anchor
+                base_v = float(np.dot(point, up)) + (base - point[1]) / up[1]
+                plane_bottoms[plane] = max(plane_bottoms[plane], base_v)
 
         expanded_vertices: list[tuple[float, float, float]] = []
         remapped_indices: list[tuple[int, int, int]] = []
