@@ -21,9 +21,11 @@ ROOFS = [
 
 
 def _uvs(roof, tmp_path):
-    vertices, indices, _ = roof.generate_vertices_and_indices()
+    """UVs as the exporter makes them: faces resolved from the roof's textures and class default."""
+    vertices, indices, face_groups = roof.generate_vertices_and_indices()
     exporter = GLTFExporter(tmp_path)
-    return exporter._generate_downhill_uvs_expanded(roof, vertices, indices)
+    resolved = exporter._resolve_element_faces(roof, [*roof._face_schema.faces, 'default'])
+    return exporter._generate_downhill_uvs_expanded(roof, vertices, indices, face_groups, resolved)
 
 
 def _triangles(expanded, remapped, texcoords):
@@ -38,7 +40,7 @@ def _triangles(expanded, remapped, texcoords):
 @pytest.mark.parametrize('cls, kwargs', ROOFS)
 def test_image_is_upright_on_every_face(cls, kwargs, tmp_path):
     roof = cls(anchor_point=(3.0, 4.0), height=2.0, **kwargs)
-    scale = roof.texture_scale
+    scale = 3.0   # class default: scale_meters 3.0
     for points, uvs, normal in _triangles(*_uvs(roof, tmp_path)):
         if abs(normal[1]) > 0.999:
             continue  # horizontal faces have no "down"

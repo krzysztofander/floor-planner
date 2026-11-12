@@ -1,6 +1,6 @@
 # Feature: fine-grained-textures-for-roofs
 
-**Status:** In Progress (Phase 1 done)  
+**Status:** Complete  
 **Priority:** Medium  
 **Estimated Effort:** 1.5 days
 
@@ -220,18 +220,28 @@ Width and height are those of the plane's bounding rectangle in its upright fram
 - [x] Box behaviour unchanged: the existing tests and golden checks pass without updates
 
 ### Phase 2: Roof geometry face groups
-- [ ] Rename the outer-surface groups in the five roof geometries
-- [ ] `_add_roof_inner_surface()` adds `underside`, `edges`, `slopes`
-- [ ] Unit tests: every triangle in exactly one face; slope names match the facing direction for both gable ridge directions, all hipped shapes, several `orientation_angle` values
+- [x] Rename the outer-surface groups in the five roof geometries
+- [x] `_add_roof_inner_surface()` adds `underside`, `edges`, `slopes`
+- [x] Unit tests: every triangle in exactly one face; slope names match the facing direction for both gable ridge directions, all hipped shapes, several `orientation_angle` values
 
 ### Phase 3: Roof elements and export
-- [ ] `_RoofBase`: mixin, `_default_textures`, drop `texture_scale=3`; `textures` on the five roof constructors; `_face_schema` per class
-- [ ] Exporter: per-face resolution and primitives for roofs; per-face scale in `_generate_downhill_uvs_expanded()`
-- [ ] Unit tests: validation (unknown face per type, `extras` rejected), resolution order (`slope_side_a` → `slopes` → `default`), per-face primitives and materials, `scale_meters` / `scale_relative` UV ranges
+- [x] `_RoofBase`: mixin, `_default_textures`, drop `texture_scale=3`; `textures` on the five roof constructors; `_face_schema` per class
+- [x] Exporter: per-face resolution and primitives for roofs; per-face scale in `_generate_downhill_uvs_expanded()`
+- [x] Unit tests: validation (unknown face per type, `extras` rejected), resolution order (`slope_side_a` → `slopes` → `default`), per-face primitives and materials, `scale_meters` / `scale_relative` UV ranges
 
 ### Phase 4: Integration & docs
-- [ ] `examples/roofs/roofs_demo.yml`: a section with per-slope textures (gable side a/b, a hipped roof with one different slope), a textured underside and edges; golden image unchanged in 2D (textures are 3D only)
-- [ ] Docs listed above
+- [x] `examples/roofs/roofs_demo.yml`: a section with per-slope textures (gable side a/b, a hipped roof with one different slope), a textured underside and edges; the 2D golden image gains the two new roof outlines and a caption (textures themselves are 3D only)
+- [x] Docs listed above
+
+## Implementation Notes
+
+Details settled during implementation:
+
+- **Pyramid winding fixed.** A square `hipped_roof` (pyramid) had its slope triangles wound so their normals pointed down into the roof: from above, the visible surface was the copy that is now `underside`. The pyramid now winds like the elongated hipped roof (normals up and out). A unit test checks for every roof type that `slopes` face up and `underside` faces down. None of the example scenes or the `rzuty` plans has a pyramid, so their output is unchanged.
+- **Old face group names removed.** `front_slope`, `left_hip`, `hips`, … are gone; nothing outside `geometry_3d.py` used them. `slopes` and `all` keep their meaning (now `slopes` = all outer triangles of every roof type).
+- **`scale_relative` extents** are taken per face and plane, so `edges` strips that happen to be coplanar are stretched together.
+- **No-spec regression:** the glTF of `examples/roofs/roofs_demo.yml` and of `dom_projekt3` / `dom_projekt4_salon_katerdalny` (from scratch copies) is identical before and after (`compare_summaries`: 0 differences). Roofs without `textures` still produce one primitive with the `<type>_material` material.
+- **Primitive order:** with several looks, primitives follow the triangle order (first slope first), so material names like `hipped_roof_material_1` can come before `hipped_roof_material`.
 
 ## Testing Strategy
 

@@ -5,7 +5,8 @@
 Tiling makes a texture repeat in the 3D (glTF) export instead of stretching once over a whole surface, which gives realistic brick walls, tiled floors and wood grain. It has no effect on 2D rendering.
 
 - **Box elements** (walls, doors, windows, floors, furniture boxes, decks, ...) and half gable ends set the scale per face in the [`textures`](element-parameters-reference.md#textures-per-face-textures-box-elements) structure, with `scale_relative` or `scale_meters`.
-- **Non-box geometry** (roofs, sloped meshes) uses `texture_scale`.
+- **Roofs** set the scale per face in their [`textures`](element-parameters-reference.md#roofs-per-face-textures) structure, like boxes; the default is 3 m tiles.
+- **Other non-box geometry** (sloped meshes, circular elements) uses `texture_scale`.
 
 ## Box Elements
 
@@ -81,9 +82,11 @@ elements:
 | 0.5 | large tiles, stone blocks |
 | 1.0 | big panels, large format tiles |
 
-## Non-Box Geometry (`texture_scale`)
+## Roofs
 
-Roofs (all roof elements, including octants; `_generate_downhill_uvs_expanded`) keep the image upright on every face: its vertical axis runs up the slope, its bottom edge sits on the lowest point of the face (the eave, or the valley point of an internal octant) and it is not mirrored when seen from outside. The horizontal texture position is measured from a fixed world origin, so faces in one plane show one continuous texture: the two triangles of a gable slope, and also separate elements such as the left and right octant that form one pyramid face. Roofs use a fixed `texture_scale` of 3.0 (metres per image).
+Roofs (all roof elements, including octants; `_generate_downhill_uvs_expanded`) keep the image upright on every face: its vertical axis runs up the slope, its bottom edge sits on the lowest point of the face (the eave, or the valley point of an internal octant) and it is not mirrored when seen from outside. The horizontal texture position is measured from a fixed world origin, so faces in one plane show one continuous texture: the two triangles of a gable slope, and also separate elements such as the left and right octant that form one pyramid face. The scale comes from the roof's `textures` per face: `scale_meters: m` gives one image per m metres measured along the slope (class default 3.0); `scale_relative: r` stretches each plane of the face over its bounding rectangle, r times per axis (coplanar pieces then do not line up).
+
+## Other Non-Box Geometry (`texture_scale`)
 
 Other sloped meshes (`_generate_slope_uvs_expanded`) give each triangle its own UV space, with U along its first edge and V perpendicular in the face plane. Distances in metres are divided by `texture_scale` (1.0 if unset).
 

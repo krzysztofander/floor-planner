@@ -31,7 +31,7 @@ from floor_planner.elements.external_models import ExternalModelElement
 from floor_planner.geometry_3d import is_3d_eligible
 from floor_planner.elements.registry import get_element_type_from_instance
 from floor_planner.texture_manager import TextureManager
-from floor_planner.face_textures import BOX_FACES, FaceTextures, ResolvedFace, resolve_face, uv_repeats
+from floor_planner.face_textures import BOX_SCHEMA, FaceTextures, ResolvedFace, resolve_face, uv_repeats
 from floor_planner.elements.foundation.basic import WallND
 from floor_planner.wall_openings import find_embedded_openings, generate_wall_with_openings
 from floor_planner.utils import WarnMsg
@@ -1359,6 +1359,8 @@ class GLTFExporter:
         element,
         vertices: list[tuple[float, float, float]],
         indices: list[tuple[int, int, int]],
+        face_groups: Optional[dict[str, list[int]]] = None,
+        resolved_faces: Optional[Dict[str, ResolvedFace]] = None,
     ) -> tuple[list[tuple[float, float, float]], list[tuple[int, int, int]], list[tuple[float, float]]]:
         """
         Generate UV coordinates that keep the texture upright on sloped faces (roofs).
@@ -1369,29 +1371,55 @@ class GLTFExporter:
         the face, so the image is not mirrored.  Horizontal faces have no "down";
         there the image's up is world +Z (plan "down", i.e. -y in the plan).
 
-        No seams within a plane: U is measured from a world-fixed origin (the
-        horizontal axis depends only on the plane's normal), and V from the
-        lowest point of the plane.  So the two triangles of a gable slope, and
-        coplanar pieces of different elements (e.g. the left and right octant
-        that form one pyramid face), show one continuous texture.
-
         glTF puts UV (0, 0) at the top-left of the image, so V grows downwards:
-        the lowest point of a face gets V = 1 and V falls going up the slope.
-        Distances in metres are divided by ``texture_scale`` (1.0 if unset).
+        the lowest point of a plane gets V = 1 and V falls going up the slope.
 
-        Each triangle gets its own 3 vertices (flat normals).
+        The scale of each triangle comes from the resolved look of the face it
+        belongs to (``face_groups`` + ``resolved_faces``):
+
+        * ``scale_meters: m`` - U = world-anchored horizontal position / m,
+          V = 1 - height above the plane's lowest point (along the slope) / m.
+          No seams within a plane: the horizontal axis depends only on the
+          plane's normal, so the two triangles of a gable slope, and coplanar
+          pieces of different elements (e.g. the left and right octant that
+          form one pyramid face), show one continuous texture.
+        * stretched / ``scale_relative: r`` - the face's part in each plane is
+          stretched over its upright bounding rectangle, r repeats per axis.
+
+        Without ``resolved_faces`` the element's ``texture_scale`` is used as
+        ``scale_meters`` (1.0 if unset).
+
+        Each triangle gets its own 3 vertices (flat normals); triangle k of the
+        output is triangle k of the input, so ``face_groups`` stay valid.
 
         Args:
-            element:   Source element (read ``texture_scale`` from it).
-            vertices:  Flat vertex list referenced by ``indices``.
-            indices:   List of (i0, i1, i2) triangle index triples.
+            element:        Source element.
+            vertices:       Flat vertex list referenced by ``indices``.
+            indices:        List of (i0, i1, i2) triangle index triples.
+            face_groups:    Face name -> triangle indices.
+            resolved_faces: Resolved look per face name (incl. ``'default'``).
 
         Returns:
             (expanded_vertices, remapped_indices, texcoords)
         """
-        texture_scale = getattr(element, 'texture_scale', None)
-        if not texture_scale or texture_scale <= 0:
-            texture_scale = 1.0
+        # Scale (mode, value) per triangle
+        if resolved_faces:
+            fallback = resolved_faces.get('default')
+            triangle_face = {}
+            for name in resolved_faces:
+                if name != 'default':
+                    for tri in (face_groups or {}).get(name, ()):
+                        triangle_face[tri] = name
+            scales = []
+            for tri in range(len(indices)):
+                resolved = resolved_faces.get(triangle_face.get(tri), fallback)
+                scales.append((resolved.scale_mode, resolved.scale_value) if resolved else ('meters', 1.0))
+        else:
+            texture_scale = getattr(element, 'texture_scale', None)
+            if not texture_scale or texture_scale <= 0:
+                texture_scale = 1.0
+            scales = [('meters', texture_scale)] * len(indices)
+            triangle_face = {}
 
         world_up = np.array([0.0, 1.0, 0.0])
         flat_up = np.array([0.0, 0.0, 1.0])   # "up" of the image on horizontal faces
@@ -1399,7 +1427,8 @@ class GLTFExporter:
         # Frame (right, up) of every triangle; triangles are grouped by plane
         frames = []
         plane_bottoms: Dict[tuple, float] = {}  # lowest V-axis coordinate per plane
-        for i0, i1, i2 in indices:
+        face_extents: Dict[tuple, list] = {}    # (face, plane) -> [u_min, u_max, v_min, v_max]
+        for tri, (i0, i1, i2) in enumerate(indices):
             p0, p1, p2 = (np.array(vertices[i], dtype=np.float64) for i in (i0, i1, i2))
             normal = np.cross(p1 - p0, p2 - p0)
             length = np.linalg.norm(normal)
@@ -1412,15 +1441,20 @@ class GLTFExporter:
             up /= np.linalg.norm(up)
             right = np.cross(up, normal)
             plane = (tuple(np.round(normal, 4)), round(float(np.dot(normal, p0)), 4))
-            lowest = min(float(np.dot(p, up)) for p in (p0, p1, p2))
+            us = [float(np.dot(p, right)) for p in (p0, p1, p2)]
+            vs = [float(np.dot(p, up)) for p in (p0, p1, p2)]
             frames.append((plane, right, up))
-            plane_bottoms[plane] = min(plane_bottoms.get(plane, lowest), lowest)
+            plane_bottoms[plane] = min(plane_bottoms.get(plane, min(vs)), min(vs))
+            extent = face_extents.setdefault((triangle_face.get(tri), plane),
+                                             [min(us), max(us), min(vs), max(vs)])
+            extent[:] = [min(extent[0], *us), max(extent[1], *us), min(extent[2], *vs), max(extent[3], *vs)]
 
         expanded_vertices: list[tuple[float, float, float]] = []
         remapped_indices: list[tuple[int, int, int]] = []
         texcoords: list[tuple[float, float]] = []
-        for (i0, i1, i2), frame in zip(indices, frames):
+        for tri, ((i0, i1, i2), frame) in enumerate(zip(indices, frames)):
             base = len(expanded_vertices)
+            mode, value = scales[tri]
             for i in (i0, i1, i2):
                 point = np.array(vertices[i], dtype=np.float64)
                 expanded_vertices.append(tuple(vertices[i]))
@@ -1428,9 +1462,14 @@ class GLTFExporter:
                     texcoords.append((0.0, 0.0))
                     continue
                 plane, right, up = frame
-                v_min = plane_bottoms[plane]
-                texcoords.append((float(np.dot(point, right)) / texture_scale,
-                                  1.0 - (float(np.dot(point, up)) - v_min) / texture_scale))
+                u, v = float(np.dot(point, right)), float(np.dot(point, up))
+                if mode == 'meters':
+                    texcoords.append((u / value, 1.0 - (v - plane_bottoms[plane]) / value))
+                else:
+                    u_min, u_max, v_min, v_max = face_extents[(triangle_face.get(tri), plane)]
+                    width, height = u_max - u_min, v_max - v_min
+                    texcoords.append(((u - u_min) / width * value if width > 1e-9 else 0.0,
+                                      1.0 - ((v - v_min) / height * value if height > 1e-9 else 0.0)))
             remapped_indices.append((base, base + 1, base + 2))
 
         return expanded_vertices, remapped_indices, texcoords
@@ -1806,12 +1845,15 @@ class GLTFExporter:
                          and 'top' in face_groups and 'bottom' in face_groups)
         # Vessels, half gable ends, ...: every face has its own vertices
         is_planar = getattr(element, '_planar_faces', False)
+        # Roofs: textures upright on every face, faces named by the roof type's schema
+        is_roof = getattr(element, '_downhill_uvs', False)
         
-        # Per-face looks (textures structure → class default → MTL) for boxes, planar-face meshes and
-        # walls with openings; other geometry uses one material for the whole element
+        # Per-face looks (textures structure → class default → MTL) for boxes, planar-face meshes,
+        # walls with openings and roofs; other geometry uses one material for the whole element
         resolved_faces = None
-        if (is_simple_box or is_planar or has_openings) and hasattr(element, 'get_face_textures'):
-            face_names = [name for name in BOX_FACES if name in face_groups]
+        if (is_simple_box or is_planar or has_openings or is_roof) and hasattr(element, 'get_face_textures'):
+            schema_faces = getattr(element, '_face_schema', BOX_SCHEMA).faces
+            face_names = [name for name in schema_faces if name in face_groups]
             face_names += [name for name in getattr(element, '_extra_faces', ()) if name in face_groups]
             resolved_faces = self._resolve_element_faces(element, face_names + ['default'])
         
@@ -1834,10 +1876,10 @@ class GLTFExporter:
                 texcoords = self._generate_wall_opening_uvs(
                     element, vertices, indices, face_groups, resolved_faces
                 )
-            elif getattr(element, '_downhill_uvs', False):
+            elif is_roof:
                 # Roofs: image upright on every face, its bottom at the lowest point
                 expanded_vertices, remapped_indices, texcoords = self._generate_downhill_uvs_expanded(
-                    element, vertices, indices
+                    element, vertices, indices, face_groups, resolved_faces
                 )
             else:
                 # Other slope geometry: per-face UV expansion

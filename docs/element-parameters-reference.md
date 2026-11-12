@@ -589,6 +589,7 @@ Roof elements are drawn in 2D as dashed footprint outlines (dotted lines show ea
 - `roof_thickness`: float = 0.4 - thickness (vertical offset) of the roof shell in 3D (not for half gable ends)
 - `draw_edge_a`: bool = True - draw the footprint edge perpendicular to the ridge at local 0 (rectangular roofs)
 - `draw_edge_b`: bool = True - draw the footprint edge perpendicular to the ridge at the far end (rectangular roofs)
+- `textures`: dict | None = None - per-face textures for the 3D export; faces: the slopes of the roof type (below), `underside`, `edges`; see [Roof faces](#roofs-per-face-textures)
 
 Ridge direction for 2D drawing of rectangular roofs: along X when `orientation_angle` is given (any value) or `x_size >= z_size`; otherwise along Z.
 
@@ -603,12 +604,16 @@ Two sloping planes meeting at a ridge (no gable-end triangles; add `half_gable_e
 - `extension_b`: float = 0 - horizontal overhang of the "b" slope (z = z_size side / x = x_size side)
 - `draw_ridge`: bool = True - draw the ridge line in 2D
 
+**Faces for `textures`:** `slope_side_a` (the slope `extension_a` extends), `slope_side_b` (the slope `extension_b` extends), `underside`, `edges`. See the side table under [Roof faces](#roofs-per-face-textures).
+
 ### HippedRoof
 All four sides slope toward the centre; square plan gives a pyramid, rectangular plan a short ridge with hip faces at the short ends.
 
 **YAML type:** `hipped_roof`
 
 **Parameters:** common roof parameters.
+
+**Faces for `textures`:** `slope_front`, `slope_back`, `slope_left`, `slope_right` (the slope facing local −Z, +Z, −X, +X; hips included), `underside`, `edges`.
 
 ### SingleSlopeRoof
 Mono-pitch (lean-to) roof: low eave along local z = 0 at `v_anchor`, high eave along z = z_size at `v_anchor + height`. No gable end caps.
@@ -618,6 +623,8 @@ Mono-pitch (lean-to) roof: low eave along local z = 0 at `v_anchor`, high eave a
 **Parameters:** common roof parameters, plus:
 - `extension`: float = 0 - horizontal overhang of the low eave (z < 0 side)
 - `draw_ridge`: bool = True - draw the high-eave edge in 2D
+
+**Faces for `textures`:** `slope`, `underside`, `edges`.
 
 ### HippedRoofOctantLeft / HippedRoofOctantRight
 1/8 of a pyramid: right-angle triangle in plan from the apex (`anchor_point`, high) down to the eave. With `orientation_angle` = 0 it points in +z; the edge midpoint is at (0, z_size) and the base corner at (−x_size, z_size) for left or (+x_size, z_size) for right. For a 2d×2d pyramid use `size: [d, d]`; combine 4 left + 4 right at 0/90/180/270°.
@@ -629,6 +636,8 @@ Mono-pitch (lean-to) roof: low eave along local z = 0 at `v_anchor`, high eave a
 - `draw_long_edge`: bool = True - draw the hypotenuse (apex → corner) in 2D
 - `draw_short_edge`: bool = False - draw the leg apex → midpoint in 2D; the eave edge is always drawn
 
+**Faces for `textures`:** `slope`, `underside`, `edges`.
+
 ### HippedInternalOctantLeft / HippedInternalOctantRight
 Inverted octant for inside corners / valleys: same plan triangle as the external octant, but `anchor_point` is the low valley point (at `v_anchor`) and the eave edge is high (`v_anchor + height`). 8 pieces around one point form a drain-to-centre roof. Drawn with dash-dot lines.
 
@@ -639,6 +648,8 @@ Inverted octant for inside corners / valleys: same plan triangle as the external
 - `draw_long_edge`: bool = True - draw the hypotenuse (valley → corner) in 2D
 - `draw_short_edge`: bool = False - draw the leg valley → midpoint in 2D
 - `draw_ridge`: bool = True - draw the high edge (midpoint → corner) in 2D
+
+**Faces for `textures`:** `slope`, `underside`, `edges`.
 
 ### HalfGableEnd / HalfGableEndGlass
 Half of the triangular wall that closes the end of a `gable_roof`: a wall with a sloped top. It is 0 high at `anchor_point` (where the roof slope starts rising) and `height` high at the far end of `length` (under the ridge). Two half gable ends on opposite slopes, one rotated by 180° against the other, close one end of the roof. `half_gable_end` is opaque, `half_gable_end_glass` transparent. In 2D the footprint is drawn as a hollow rectangle with dashed edges; in 3D it is a prism with a right-triangle cross-section.
@@ -1524,6 +1535,44 @@ Box elements (all types whose 3D shape is a box: `wall`, `wallnd`, `window`, `do
 #### Half gable ends
 
 `half_gable_end` and `half_gable_end_glass` accept `textures` too. They have no `left` face (the wall is 0 high at its anchor); `front` and `back` are the triangles, `right` the rectangle under the ridge and `top` the slope. `sides` applies to `front`, `back` and `right`. The texture on `top` follows the slope: with `scale_meters` it repeats along the true length of the slope.
+
+#### Roofs (per-face textures)
+
+All roof elements (`gable_roof`, `hipped_roof`, `single_slope_roof` and the four octant types) accept `textures` with these faces:
+
+| Face | Part of the roof |
+|------|------------------|
+| slopes of the type | the outer surface (seen from above): `gable_roof` `slope_side_a`, `slope_side_b`; `hipped_roof` `slope_front`, `slope_back`, `slope_left`, `slope_right`; `single_slope_roof` and octants `slope` |
+| `underside` | the inner surface (the ceiling seen from inside) |
+| `edges` | the strips that close the shell along its open edges (eaves, verges, cut edges of octants) |
+
+Groups: `slopes` = all slopes of the type; `default` = all faces. Order: slope → `slopes` → `default` → class default → `.mtl`; `underside` and `edges` → `default` → class default → `.mtl`. A face the type does not have (e.g. `slope_front` on a `gable_roof`) and `extras` are errors. The class default is `{default: {scale_meters: 3.0}}` (3 m tiles), so a roof without `textures` looks as defined by its `.mtl`.
+
+**Gable roof sides.** `slope_side_a` is the slope that `extension_a` extends, `slope_side_b` the one `extension_b` extends. With the ridge along local X (`orientation_angle` set, or `x_size >= z_size`):
+
+| `orientation_angle` | `slope_side_a` faces | `slope_side_b` faces |
+|---------------------|----------------------|----------------------|
+| 0 | down (−y): the front slope | up (+y): the back slope |
+| 90 | right (+x) | left (−x) |
+| 180 | up (+y) | down (−y) |
+| 270 | left (−x) | right (+x) |
+
+In general `slope_side_a` faces the plan direction `orientation_angle − 90°` (counter-clockwise from +x). With the ridge along local Z (no `orientation_angle` and `x_size < z_size`), `slope_side_a` faces left (−x), `slope_side_b` right (+x).
+
+**Hipped roof slopes** are named by the direction they face at `orientation_angle: 0` (`slope_front` down / −y, `slope_back` up / +y, `slope_left` −x, `slope_right` +x), for trapezoids and hip triangles alike, and turn with the element.
+
+**Texture orientation and scale.** On every face the image is upright: its bottom edge on the lowest point of the plane, its vertical axis up the slope, not mirrored seen from outside. `scale_meters` repeats along the true length of the slope, and coplanar pieces (e.g. two octants of one pyramid face) line up. `scale_relative: r` stretches each plane of a face over its bounding rectangle, r times per axis.
+
+```yaml
+- type: gable_roof
+  anchor_point: [40, 44]
+  size: [10, 6]
+  orientation_angle: 0
+  textures:
+    slope_side_b: {texture: plain_named/gray-dark-gray-driveway.jpg, scale_meters: 1.0}
+    underside:    {texture: wood/wood93.jpg, scale_meters: 1.0}
+    edges:        {texture: null, diffuse: [0.15, 0.15, 0.15]}
+```
 
 #### Vessel elements (hollow 3D shape)
 

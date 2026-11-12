@@ -506,8 +506,16 @@ def _add_roof_inner_surface(
         0 … n-1    outer surface  (inner + y_shift, original winding)
         n … 2n-1   inner surface  (at v_anchor, reversed winding)
 
-    ``face_groups`` (referencing 0 … n-1) therefore address the outer
-    surface, which is correct for texture and material assignment.
+    The input ``face_groups`` name the slopes (``slope_side_a``, ``slope_front``,
+    ``slope``, ...); their triangle indices address the outer surface and are
+    kept.  The returned ``face_groups`` add:
+
+        ``slopes``     all outer-surface triangles
+        ``underside``  the inner surface (the ceiling seen from inside)
+        ``edges``      the closing strips between outer and inner surface
+        ``all``        every triangle
+
+    Every triangle belongs to exactly one face (a slope, ``underside`` or ``edges``).
     """
     n = len(vertices)
     outer_verts = [(x, y + y_shift, z) for (x, y, z) in vertices]
@@ -542,13 +550,14 @@ def _add_roof_inner_surface(
     new_vertices  = outer_verts + list(vertices)
     new_indices   = list(indices) + inner_indices + strip_indices
 
-    inner_tri_start = len(indices)
-    inner_and_strip_range = list(range(inner_tri_start,
-                                       inner_tri_start + len(inner_indices) + len(strip_indices)))
+    outer_count = len(indices)
+    inner_start = outer_count
+    strip_start = inner_start + len(inner_indices)
     new_face_groups = {k: list(v) for k, v in face_groups.items()}
-    new_face_groups['all'] = (
-        list(face_groups.get('all', list(range(len(indices))))) + inner_and_strip_range
-    )
+    new_face_groups['slopes'] = list(range(outer_count))
+    new_face_groups['underside'] = list(range(inner_start, strip_start))
+    new_face_groups['edges'] = list(range(strip_start, len(new_indices)))
+    new_face_groups['all'] = list(range(len(new_indices)))
 
     return new_vertices, new_indices, new_face_groups
 
@@ -616,11 +625,10 @@ class GableRoofGeometry3D(Generate3DMixin):
                 (0, 4, 5), (0, 5, 1),   # front slope
                 (2, 5, 3), (3, 5, 4),   # back  slope
             ]
+            # Side a = the z=0 slope (extension_a), side b = the z=z slope (extension_b)
             face_groups = {
-                'front_slope': [0, 1],
-                'back_slope':  [2, 3],
-                'slopes':      [0, 1, 2, 3],
-                'all':         [0, 1, 2, 3],
+                'slope_side_a': [0, 1],
+                'slope_side_b': [2, 3],
             }
         else:
             # Ridge along Z; slopes rise from x=0 and x=x toward x=x/2
@@ -648,11 +656,10 @@ class GableRoofGeometry3D(Generate3DMixin):
                 (0, 3, 5), (0, 5, 4),   # left  slope
                 (1, 4, 5), (1, 5, 2),   # right slope
             ]
+            # Side a = the x=0 slope (extension_a), side b = the x=x slope (extension_b)
             face_groups = {
-                'left_slope':  [0, 1],
-                'right_slope': [2, 3],
-                'slopes':      [0, 1, 2, 3],
-                'all':         [0, 1, 2, 3],
+                'slope_side_a': [0, 1],
+                'slope_side_b': [2, 3],
             }
 
         # Use a flat vertical y_shift equal to roof_thickness.
@@ -718,10 +725,7 @@ class SingleSlopeRoofGeometry3D(Generate3DMixin):
             (0, 2, 1),   # slope tri 1
             (0, 3, 2),   # slope tri 2
         ]
-        face_groups = {
-            'slope': [0, 1],
-            'all':   [0, 1],
-        }
+        face_groups = {'slope': [0, 1]}
 
         # Flat vertical y_shift = roof_thickness (see GableRoof comment).
         thickness = getattr(self, 'roof_thickness', 0.4) or 0.4
@@ -800,7 +804,7 @@ class HippedRoofOctantGeometry3D(Generate3DMixin):
         else:
             indices = [(0, 1, 2)]
 
-        face_groups = {'slope': [0], 'all': [0]}
+        face_groups = {'slope': [0]}
 
         # Flat vertical y_shift = roof_thickness (see GableRoof comment).
         thickness = getattr(self, 'roof_thickness', 0.4) or 0.4
@@ -880,7 +884,7 @@ class HippedInternalOctantGeometry3D(Generate3DMixin):
         else:
             indices = [(0, 1, 2)]
 
-        face_groups = {'slope': [0], 'all': [0]}
+        face_groups = {'slope': [0]}
 
         thickness = getattr(self, 'roof_thickness', 0.4) or 0.4
         vertices, indices, face_groups = _add_roof_inner_surface(vertices, indices, face_groups, thickness)
@@ -1115,15 +1119,16 @@ class HippedRoofGeometry3D(Generate3DMixin):
             # Right  (plan-x=x): v1, v2, apex
             # Back   (plan-z=z): v2, v3, apex
             # Left   (plan-x=0): v3, v0, apex
+            # Wound so the normals point up and out (as the elongated case); the
+            # order (base, base, apex) would point them down into the roof.
             indices = [
-                (0, 1, 4),   # front
-                (1, 2, 4),   # right
-                (2, 3, 4),   # back
-                (3, 0, 4),   # left
+                (0, 4, 1),   # front
+                (1, 4, 2),   # right
+                (2, 4, 3),   # back
+                (3, 4, 0),   # left
             ]
             face_groups = {
-                'front': [0], 'right': [1], 'back': [2], 'left': [3],
-                'all':   [0, 1, 2, 3],
+                'slope_front': [0], 'slope_right': [1], 'slope_back': [2], 'slope_left': [3],
             }
         else:
             # ── True hipped (elongated) ───────────────────────────────────
@@ -1159,13 +1164,10 @@ class HippedRoofGeometry3D(Generate3DMixin):
                     (1, 5, 2),              # right hip
                 ]
                 face_groups = {
-                    'front_slope': [0, 1],
-                    'back_slope':  [2, 3],
-                    'left_hip':    [4],
-                    'right_hip':   [5],
-                    'slopes':      [0, 1, 2, 3],
-                    'hips':        [4, 5],
-                    'all':         [0, 1, 2, 3, 4, 5],
+                    'slope_front': [0, 1],
+                    'slope_back':  [2, 3],
+                    'slope_left':  [4],     # hip
+                    'slope_right': [5],     # hip
                 }
             else:
                 # Ridge along Z
@@ -1180,13 +1182,10 @@ class HippedRoofGeometry3D(Generate3DMixin):
                     (3, 2, 5),              # back  hip
                 ]
                 face_groups = {
-                    'left_slope':  [0, 1],
-                    'right_slope': [2, 3],
-                    'front_hip':   [4],
-                    'back_hip':    [5],
-                    'slopes':      [0, 1, 2, 3],
-                    'hips':        [4, 5],
-                    'all':         [0, 1, 2, 3, 4, 5],
+                    'slope_left':  [0, 1],
+                    'slope_right': [2, 3],
+                    'slope_front': [4],     # hip
+                    'slope_back':  [5],     # hip
                 }
 
         # Flat vertical y_shift = roof_thickness (see GableRoof comment).

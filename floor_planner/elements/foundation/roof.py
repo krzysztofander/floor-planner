@@ -16,6 +16,7 @@ from matplotlib.patches import Rectangle, Polygon
 
 from ...utils import rotate_point, render_label_and_id
 from ..element import Element, RectangularElement
+from ...face_textures import FaceSchema, FaceTexturesMixin
 from ..vertical_levels import VertInfoRoof
 from ...geometry_3d import (GableRoofGeometry3D, HippedRoofGeometry3D,
                              SingleSlopeRoofGeometry3D, HippedRoofOctantGeometry3D,
@@ -23,10 +24,25 @@ from ...geometry_3d import (GableRoofGeometry3D, HippedRoofGeometry3D,
 
 
 # ──────────────────────────────────────────────────────────────────────────────
+# Faces of the per-face ``textures`` structure
+# ──────────────────────────────────────────────────────────────────────────────
+
+def _roof_schema(*slopes: str) -> FaceSchema:
+    """Roof faces: the given slopes (group ``slopes``), ``underside`` and ``edges``; no extras."""
+    return FaceSchema((*slopes, 'underside', 'edges'), (('slopes', slopes),))
+
+
+# Roofs with one slope: single-slope roof and the octants
+ONE_SLOPE_ROOF_SCHEMA = _roof_schema('slope')
+GABLE_ROOF_SCHEMA = _roof_schema('slope_side_a', 'slope_side_b')
+HIPPED_ROOF_SCHEMA = _roof_schema('slope_front', 'slope_back', 'slope_left', 'slope_right')
+
+
+# ──────────────────────────────────────────────────────────────────────────────
 # Shared base
 # ──────────────────────────────────────────────────────────────────────────────
 
-class _RoofBase(Element):
+class _RoofBase(FaceTexturesMixin, Element):
     """
     Shared base for roof elements.
 
@@ -52,6 +68,9 @@ class _RoofBase(Element):
                             at z = z_axis_size (default True).  Only honoured when
                             the ridge runs along X; this is the high-eave edge
                             (ridge) of a single-slope roof.
+        textures          – optional per-face textures for the 3D export (see
+                            ``floor_planner.face_textures``); faces: the slopes of
+                            the roof type (``_face_schema``), ``underside``, ``edges``
 
     The two footprint edges parallel to the ridge at the other positions are
     always drawn.
@@ -61,6 +80,10 @@ class _RoofBase(Element):
 
     # 3D export: textures stay upright on every face, image bottom at the lowest point
     _downhill_uvs = True
+
+    # Per-face textures: faces of the roof type; 3 m texture tiles unless set otherwise
+    _face_schema = ONE_SLOPE_ROOF_SCHEMA
+    _default_textures = {'default': {'scale_meters': 3.0}}
 
     # 2D line styles shared by all roof elements
     EDGE_LINEWIDTH = 1.5           # footprint / ridge / hip edges
@@ -82,6 +105,7 @@ class _RoofBase(Element):
             draw_edge_a: bool = True,
             draw_edge_b: bool = True,
             draw_x_axis_edge: bool = True,
+            textures: dict | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -90,8 +114,8 @@ class _RoofBase(Element):
             id=id,
             v_anchor=v_anchor,
             height=height if height is not None else self._default_height(),
-            texture_scale=3,
         )
+        self._init_face_textures(textures)
         self.x_axis_size = size[0]
         self.z_axis_size = size[1]
         self.orientation_angle = orientation_angle
@@ -191,7 +215,12 @@ class GableRoof(VertInfoRoof, GableRoofGeometry3D, _RoofBase):
         The extension value is the 2D horizontal distance; the slope plane simply
         grows outward — its ridge line stays in place.
         draw_ridge   – draw the ridge line in 2D (default True)
+
+    Faces for ``textures``: ``slope_side_a`` (the slope ``extension_a`` extends),
+    ``slope_side_b`` (the slope ``extension_b`` extends), ``underside``, ``edges``.
     """
+
+    _face_schema = GABLE_ROOF_SCHEMA
 
     def __init__(
             self,
@@ -209,6 +238,7 @@ class GableRoof(VertInfoRoof, GableRoofGeometry3D, _RoofBase):
             draw_edge_a: bool = True,
             draw_edge_b: bool = True,
             draw_ridge: bool = True,
+            textures: dict | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -219,6 +249,7 @@ class GableRoof(VertInfoRoof, GableRoofGeometry3D, _RoofBase):
             color=color,
             label=label,
             id=id,
+            textures=textures,
             draw_edge_a=draw_edge_a,
             draw_edge_b=draw_edge_b,
             draw_x_axis_edge=True,  # outline edge at lz=z must always be drawn; the ridge is drawn separately below
@@ -294,7 +325,13 @@ class HippedRoof(VertInfoRoof, HippedRoofGeometry3D, _RoofBase):
 
     Parameters: see _RoofBase.
     Extra parameter: roof_thickness (default 0.4)
+
+    Faces for ``textures``: ``slope_front`` / ``slope_back`` / ``slope_left`` /
+    ``slope_right`` (the slope facing local −Z / +Z / −X / +X, hips included),
+    ``underside``, ``edges``.
     """
+
+    _face_schema = HIPPED_ROOF_SCHEMA
 
     def __init__(
             self,
@@ -307,6 +344,7 @@ class HippedRoof(VertInfoRoof, HippedRoofGeometry3D, _RoofBase):
             label: str | None = None,
             id: str | None = None,
             roof_thickness: float = 0.4,
+            textures: dict | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -317,6 +355,7 @@ class HippedRoof(VertInfoRoof, HippedRoofGeometry3D, _RoofBase):
             color=color,
             label=label,
             id=id,
+            textures=textures,
         )
         self.roof_thickness = roof_thickness or 0.4
 
@@ -356,6 +395,7 @@ class SingleSlopeRoof(VertInfoRoof, SingleSlopeRoofGeometry3D, _RoofBase):
             draw_edge_a: bool = True,
             draw_edge_b: bool = True,
             draw_ridge: bool = True,
+            textures: dict | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -366,6 +406,7 @@ class SingleSlopeRoof(VertInfoRoof, SingleSlopeRoofGeometry3D, _RoofBase):
             color=color,
             label=label,
             id=id,
+            textures=textures,
             draw_edge_a=draw_edge_a,
             draw_edge_b=draw_edge_b,
             draw_x_axis_edge=draw_ridge,
@@ -440,6 +481,7 @@ class _HippedRoofOctantBase(VertInfoRoof, HippedRoofOctantGeometry3D, _RoofBase)
             roof_thickness: float = 0.4,
             draw_long_edge: bool = True,
             draw_short_edge: bool = False,
+            textures: dict | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -450,6 +492,7 @@ class _HippedRoofOctantBase(VertInfoRoof, HippedRoofOctantGeometry3D, _RoofBase)
             color=color,
             label=label,
             id=id,
+            textures=textures,
         )
         self.extension = extension or 0
         self.roof_thickness = roof_thickness or 0.4
@@ -591,6 +634,7 @@ class _HippedInternalOctantBase(VertInfoRoof, HippedInternalOctantGeometry3D, _R
             draw_long_edge: bool = True,
             draw_short_edge: bool = False,
             draw_ridge: bool = True,
+            textures: dict | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -601,6 +645,7 @@ class _HippedInternalOctantBase(VertInfoRoof, HippedInternalOctantGeometry3D, _R
             color=color,
             label=label,
             id=id,
+            textures=textures,
         )
         self.extension = extension or 0
         self.roof_thickness = roof_thickness or 0.4

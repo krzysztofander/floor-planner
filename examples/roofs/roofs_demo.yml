@@ -551,3 +551,53 @@ floor_plans:
         orientation_angle: 180
         height: 3.0
         v_anchor: 2.7
+
+      # ── Per-face textures (3D only) ───────────────────────────────────────────
+      # `textures` sets the look of each slope, the underside (ceiling seen from
+      # inside) and the edges of the roof shell.  Faces: gable `slope_side_a` /
+      # `slope_side_b` (the slopes extension_a / extension_b extend), hipped
+      # `slope_front` / `slope_back` / `slope_left` / `slope_right`, one-slope
+      # roofs and octants `slope`; all roofs `underside`, `edges`; group `slopes`.
+      # Unset faces keep the .mtl look with 3 m tiles.  2D is unchanged.
+
+      - type: text_box
+        anchor_point: [40, 52]
+        lines: ['PER-FACE TEXTURES (3D only)']
+        font_size: 9
+
+      # Gable: dark panels on the back slope, wooden ceiling, dark edges
+      - type: gable_roof
+        anchor_point: [40, 44]
+        size: [10, 6]
+        height: 3.0
+        v_anchor: 2.7
+        orientation_angle: 0
+        color: '#8B4513'
+        label: 'Gable, textures'
+        textures:
+          slope_side_b:
+            texture: plain_named/gray-dark-gray-driveway.jpg
+            scale_meters: 1.0
+          underside:
+            texture: wood/wood93.jpg
+            scale_meters: 1.0
+          edges:
+            texture: null
+            diffuse: [0.15, 0.15, 0.15]
+
+      # Hipped: green front slope, plastered ceiling stretched once per plane
+      - type: hipped_roof
+        anchor_point: [53, 44]
+        size: [10, 6]
+        height: 2.5
+        v_anchor: 2.7
+        orientation_angle: 0
+        color: '#3A6B35'
+        label: 'Hipped, textures'
+        textures:
+          slope_front:
+            texture: plain_named/green-grass-green-lawn.jpg
+            scale_meters: 2.0
+          underside:
+            texture: surface/white-grayish-plain.jpg
+            scale_relative: 1.0
