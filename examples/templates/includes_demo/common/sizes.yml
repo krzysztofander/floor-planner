@@ -1,0 +1,9 @@
+# Common constants, shared by several projects.
+# A variable file is a mapping `name: value`; it may also be written as a
+# `vars:` section, as here.  Global vars are taken as written (not evaluated),
+# so keep values here plain numbers.
+vars:
+  wall_t: 0.15
+  doorway_w: 0.9
+  door_w: 0.8
+  window_w: 1.0

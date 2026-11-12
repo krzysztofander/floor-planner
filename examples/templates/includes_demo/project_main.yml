@@ -1,0 +1,72 @@
+project:
+  dpi: 200
+  pdf_file: null
+  png_dir: "output"
+
+# Includes: YAML files included into other YAML files.
+# See "Includes" in docs/element-parameters-reference.md.
+#
+#   Elements:  an element entry `- type: path/file.yml` is replaced by the
+#              elements of that file, in place.  Works in any element list
+#              (floor plan, group, room, repeating group, template).  The
+#              included elements use the vars visible where they land.
+#   Variables: `vars` (global, group, room, template) may be a list of
+#              variable files and mappings, merged in order; a later entry wins.
+#
+# Paths are relative to the file that contains them (or absolute).
+# The same file can be included many times; circular includes are errors.
+
+default_options:
+  Room:
+    label_color: orange
+    inner_area: true
+
+default_layout:
+  bottom_left_corner: [-1, -1]
+  top_right_corner: [9, 10.5]
+  scale_numerator: 1
+  scale_denominator: 50
+  grid_major_step: 1
+  grid_minor_step: 0.5
+
+# Global vars from files, then local values: wall_t overrides the file's 0.15
+vars:
+  - common/house.yml
+  - wall_t: 0.2
+
+floor_plans:
+  - title:
+      text: "includes_demo"
+      font_size: 18
+
+    elements:
+
+      # ── 1. A room whose walls, door and window come from a file ──────────
+      - type: room
+        label: "Bedroom"
+        anchor_point: [0, 0]
+        vars:
+          room_w: 3.6
+        elements:
+          - type: rooms/box_walls.yml
+
+      # ── 2. The same file again; the room's vars come from a file too ────
+      - type: room
+        label: "Office"
+        anchor_point: [4.2, 0]
+        vars: rooms/office_vars.yml       # short for a list with one file
+        elements:
+          - type: rooms/box_walls.yml
+
+      # ── 3. A file holding a whole room, in a repeating group ────────────
+      # Labels get _i1, _i2, _i3; the group's x moves each cabin.
+      - type: group
+        vars:
+          x: 0
+          room_w: 2.2
+        repeat_count: 3
+        repeat_next:
+          x: x + room_w + room_gap
+        anchor_point: [x, 5.2]
+        elements:
+          - type: parts/cabin.yml

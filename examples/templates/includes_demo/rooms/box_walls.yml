@@ -1,0 +1,30 @@
+# The walls of a rectangular room, included into a room's `elements`.
+# Uses variables visible where it lands: room_w (the room's or group's vars),
+# room_d and wall_t (global).
+- type: wall
+  anchor_point: [0, 0]
+  length: room_w
+  thickness: wall_t
+  orientation_angle: 0
+  room_edge: true
+- type: wall
+  anchor_point: [room_w, 0]
+  length: room_d
+  thickness: wall_t
+  orientation_angle: 90
+  room_edge: true
+- type: wall
+  anchor_point: [room_w, room_d]
+  length: room_w
+  thickness: wall_t
+  orientation_angle: 180
+  room_edge: true
+- type: wall
+  anchor_point: [0, room_d]
+  length: room_d
+  thickness: wall_t
+  orientation_angle: 270
+  room_edge: true
+
+# Nested include, relative to this file's folder
+- type: ../parts/door_and_window.yml

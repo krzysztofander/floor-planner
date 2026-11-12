@@ -207,3 +207,81 @@ def test_textures_searched_next_to_included_files(tmp_path):
     })
     yaml_dirs = run_project(main).project.yaml_dirs
     assert yaml_dirs == [tmp_path.resolve(), (tmp_path / 'lib' / 'deep').resolve()]
+
+
+# ── Variable includes ─────────────────────────────────────────────────────────
+
+def test_vars_list_merges_in_order_later_wins(tmp_path):
+    _write(tmp_path / 'common.yml', {'a': 1, 'b': 'a * 2', 'c': 3})
+    main = _write(tmp_path / 'main.yml', {'vars': ['common.yml', {'a': 5, 'd': 'c + 1'}]})
+    merged = YamlLoader().load(main)['vars']
+    # Overridden `a` keeps its position, before `b` computed from it
+    assert list(merged.items()) == [('a', 5), ('b', 'a * 2'), ('c', 3), ('d', 'c + 1')]
+
+
+def test_vars_single_file_shorthand_and_vars_section(tmp_path):
+    _write(tmp_path / 'common.yml', {'vars': {'a': 1}})
+    main = _write(tmp_path / 'main.yml', {'vars': 'common.yml'})
+    assert YamlLoader().load(main)['vars'] == {'a': 1}
+
+
+def test_vars_files_nest_relative_to_their_folder(tmp_path):
+    _write(tmp_path / 'lib' / 'base.yml', {'a': 1, 'b': 2})
+    _write(tmp_path / 'lib' / 'house.yml', ['base.yml', {'b': 20, 'c': 30}])
+    main = _write(tmp_path / 'main.yml', {'vars': ['lib/house.yml']})
+    loader = YamlLoader()
+    assert loader.load(main)['vars'] == {'a': 1, 'b': 20, 'c': 30}
+    assert loader.included_files == [(tmp_path / p).resolve() for p in ('lib/house.yml', 'lib/base.yml')]
+
+
+def test_vars_in_groups_rooms_templates_and_included_files(tmp_path):
+    _write(tmp_path / 'parts' / 'v.yml', {'x': 1})
+    _write(tmp_path / 'parts' / 'group.yml', [{'type': 'group', 'vars': ['v.yml', {'y': 2}], 'elements': []}])
+    main = _write(tmp_path / 'main.yml', {
+        'group_templates': {'t': {'vars': 'parts/v.yml', 'elements': []}},
+        'floor_plans': [{'elements': [
+            {'type': 'room', 'vars': ['parts/v.yml'], 'elements': []},
+            {'type': 'parts/group.yml'}]}]})
+    content = YamlLoader().load(main)
+    assert content['group_templates']['t']['vars'] == {'x': 1}
+    room, group = content['floor_plans'][0]['elements']
+    assert room['vars'] == {'x': 1} and group['vars'] == {'x': 1, 'y': 2}
+
+
+def test_vars_file_redefinition_warns_parent_override_is_silent(tmp_path, capsys):
+    _write(tmp_path / 'a.yml', {'x': 1, 'y': 1})
+    _write(tmp_path / 'b.yml', {'y': 2})
+    main = _write(tmp_path / 'main.yml', {'vars': ['a.yml', {'x': 5}, 'b.yml']})
+    assert YamlLoader().load(main)['vars'] == {'x': 5, 'y': 2}
+    out = capsys.readouterr().out
+    assert out.count('WARNING') == 1 and "redefines ['y']" in out
+
+
+@pytest.mark.parametrize('files, error', [
+    ({'main.yml': {'vars': ['main.yml']}}, 'circular include'),
+    ({'main.yml': {'vars': ['a.yml']}, 'a.yml': ['main.yml']}, 'circular include'),
+    ({'main.yml': {'vars': ['missing.yml']}}, 'file not found'),
+    ({'main.yml': {'vars': [3]}}, 'vars list holds'),
+    ({'main.yml': {'vars': ['a.yml']}, 'a.yml': 'text'}, 'holds a mapping of variables'),
+])
+def test_vars_errors(tmp_path, files, error):
+    for name, content in files.items():
+        _write(tmp_path / name, content)
+    with pytest.raises((ValueError, FileNotFoundError), match=error):
+        YamlLoader().load(tmp_path / 'main.yml')
+
+
+def test_vars_mapping_unchanged(tmp_path):
+    main = _write(tmp_path / 'main.yml', {'vars': {'a': 'b.yml'}, 'x': {'vars': {'p': [1, 2]}}})
+    assert YamlLoader().load(main) == {'vars': {'a': 'b.yml'}, 'x': {'vars': {'p': [1, 2]}}}
+
+
+def test_project_with_included_vars(tmp_path):
+    _write(tmp_path / 'common' / 'sizes.yml', {'step': 2, 'offset': 1})
+    _write(tmp_path / 'common' / 'local.yml', {'x': 'offset + step'})
+    created = _run(tmp_path, {'elements': [
+        _arrow('global', 'offset', 0),
+        {'type': 'group', 'vars': ['common/local.yml', {'y': 3}],
+         'elements': [_arrow('in_group', 'x', 'y')]},
+    ]}, vars=['common/sizes.yml', {'offset': 4}])
+    assert _arrows(created) == {'global': (4, 0), 'in_group': (6, 3)}

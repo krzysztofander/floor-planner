@@ -605,6 +605,26 @@ elements:
 - **Names:** explicit `id`s and `label`s of a file included twice are repeated as written (inside a repeating group they get `_i<N>` as usual).
 - **Textures** named in included files are also searched relative to the folders of the included files.
 
+### Including variables
+
+`vars` (the global `vars`, and those of a `group`, `room` or group template) may be a list of variable files and mappings, merged in order:
+
+```yaml
+vars:
+  - common/sizes.yml      # variable file, relative to this file (or absolute)
+  - wall_t: 0.2           # local values: may override and use the file's
+    room_d: 4
+```
+
+- `vars: common/sizes.yml` is short for a list with one file.
+- **The variable file** is a mapping `name: value`, or the same written as a `vars:` section, or a list of variable files and mappings (so variable files can include other variable files, relative to their own folder). An empty file adds nothing.
+- **Repeated names:** the later entry wins, silently when it is the parent's own mapping (that is the point: common values, local changes). An overridden variable keeps its position, so variables after it that are computed from it use the new value. A *file* redefining a name set by an earlier entry prints a warning.
+- **Scopes** stay as they are: variables included into a group or room are that container's own and shadow outer ones inside it.
+- **Global vars** are taken as written, as without includes (they are not evaluated as expressions), so keep values in files used as global vars plain numbers or strings.
+- Circular includes are errors, as for elements.
+
+Example of both kinds of includes: `examples/templates/includes_demo/project_main.yml`.
+
 
 ## Roofs
 
