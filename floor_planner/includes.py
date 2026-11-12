@@ -32,9 +32,24 @@ template) may be a list of variable files and mappings, merged in order::
 
 A later entry wins; an overridden variable keeps its position, so variables
 computed from it use the new value.  ``vars: file.yml`` is short for a list
-with one file.  A variable file may also be written as a ``vars:`` section.  A file redefining a variable set by an earlier entry prints a
-warning (an override by the parent's own mapping is silent).  The values are
-taken as written: global vars stay unevaluated, as without the include.
+with one file.  A variable file may also be written as a ``vars:`` section.
+A file redefining a variable set by an earlier entry prints a warning (an
+override by the parent's own mapping is silent).  The values are taken as
+written: global vars stay unevaluated, as without the include.
+
+Parameters can be included into any mapping (an element, a group, a room, the
+settings) with the ``include`` key: a file name or a list of them::
+
+    - type: gable_roof
+      size: [8, 6]
+      include: common/roof_style.yml    # textures, inner_height, color, ...
+
+The file holds a mapping of parameters; they are defaults: the mapping's own
+keys win, and so does a later file over an earlier one.  Nested mappings (e.g.
+``textures``) are merged key by key; lists and other values are replaced,
+except ``vars``, which are merged like a ``vars`` list (the file's first).
+The values are taken as written and resolved where they land.  A parameter
+file may itself use ``include`` (and the other includes), relative to its folder.
 
 Author: Krzysztof Bartczak
 """
@@ -46,10 +61,28 @@ import yaml
 
 INCLUDE_SUFFIXES = ('.yml', '.yaml')
 VARS_KEYS = ('vars', 'constants')
+PARAMS_KEY = 'include'
 
 
 def _is_yaml_name(value) -> bool:
     return isinstance(value, str) and value.strip().lower().endswith(INCLUDE_SUFFIXES)
+
+
+def _as_list(value) -> list:
+    return [] if value is None else value if isinstance(value, list) else [value]
+
+
+def _merge_params(base: dict, own: dict) -> dict:
+    """``base`` updated with ``own``: nested mappings merge key by key, vars lists concatenate."""
+    merged = dict(base)
+    for key, value in own.items():
+        if key in merged and key in VARS_KEYS:
+            merged[key] = [*_as_list(merged[key]), *_as_list(value)]
+        elif isinstance(merged.get(key), dict) and isinstance(value, dict):
+            merged[key] = _merge_params(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
 
 
 def is_include(entry) -> bool:
@@ -87,6 +120,7 @@ class YamlLoader:
     def _expand(self, node, base_dir: Path, chain: tuple[Path, ...]):
         """Return ``node`` with the includes in its lists replaced by the included elements."""
         if isinstance(node, dict):
+            node = self._params(node, base_dir, chain)
             return {key: (self._vars(value, base_dir, chain)
                           if key in VARS_KEYS and isinstance(value, (str, list))
                           else self._expand(value, base_dir, chain))
@@ -94,6 +128,8 @@ class YamlLoader:
         if isinstance(node, list):
             expanded = []
             for entry in node:
+                if isinstance(entry, dict):
+                    entry = self._params(entry, base_dir, chain)
                 if is_include(entry):
                     expanded.extend(self._include(entry, base_dir, chain))
                 else:
@@ -174,3 +210,28 @@ class YamlLoader:
                 raise ValueError(f"{where}: a vars list holds variable files (.yml / .yaml) and "
                                  f"mappings of variables, got {item!r}")
         return merged
+
+    def _params(self, node: dict, base_dir: Path, chain: tuple[Path, ...]) -> dict:
+        """``node`` with the parameter files named by its ``include`` key merged in, as defaults."""
+        if PARAMS_KEY not in node:
+            return node
+        names = node[PARAMS_KEY]
+        where = f"include {names!r} in {chain[-1]}"
+        names = _as_list(names)
+        if not all(_is_yaml_name(name) for name in names):
+            raise ValueError(f"{where}: `include` takes a parameter file (.yml / .yaml) "
+                             f"or a list of them")
+        merged: dict = {}
+        for name in names:
+            path = self._resolve(name, base_dir, chain, where)
+            content = self._read(path)
+            if content is None:
+                continue
+            if not isinstance(content, dict):
+                raise ValueError(f"{where}: a parameter file holds a mapping of parameters, "
+                                 f"got {type(content).__name__}")
+            # Expanded where it lives: its own includes are relative to its folder
+            merged = _merge_params(merged, self._expand(content, path.parent, (*chain, path)))
+        own = {key: value for key, value in node.items() if key != PARAMS_KEY}
+        merged = _merge_params(merged, own)
+        return {**{key: merged[key] for key in own}, **merged}      # the mapping's own keys first

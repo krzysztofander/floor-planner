@@ -623,7 +623,33 @@ vars:
 - **Global vars** are taken as written, as without includes (they are not evaluated as expressions), so keep values in files used as global vars plain numbers or strings.
 - Circular includes are errors, as for elements.
 
-Example of both kinds of includes: `examples/templates/includes_demo/project_main.yml`.
+### Including parameters
+
+Any mapping (an element, a group, a room, a template, the settings file itself) may take parameters from files with the `include` key: a file name or a list of them.
+
+```yaml
+- type: gable_roof
+  anchor_point: [0, 0]
+  size: [8, 6]
+  include: common/roof_style.yml    # e.g. textures, inner_height, roof_thickness, v_anchor
+  label: W
+```
+
+```yaml
+# common/roof_style.yml
+inner_height: 0
+textures:
+  underside:
+    texture: surface/white-grayish-plain.jpg
+    diffuse: [1.15, 1.15, 1.18]
+```
+
+- **Defaults:** the included parameters are defaults: the mapping's own keys win, wherever `include` stands among them. With a list of files, a later file wins over an earlier one.
+- **Merging:** nested mappings (e.g. `textures`, or one face within it) are merged key by key, so the element can change only `textures.underside.diffuse` and keep the file's `texture`. Lists (`size`, `anchor_point`, `elements`, ...) and other values are replaced as a whole. `vars` are merged like a `vars` list: the file's first, then the mapping's own (which win).
+- **Values** are taken as written and resolved where they land, so they may use the variables visible there (`v_anchor: ceiling_h + wieniec_h`).
+- **The parameter file** holds a mapping; it may include other parameter files (`include`), variable files and elements, relative to its own folder. It may even supply `type`. An empty file adds nothing. Circular includes are errors.
+
+Example of all three kinds of includes: `examples/templates/includes_demo/project_main.yml`.
 
 
 ## Roofs

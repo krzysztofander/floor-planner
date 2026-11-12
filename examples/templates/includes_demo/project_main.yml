@@ -12,6 +12,9 @@ project:
 #              included elements use the vars visible where they land.
 #   Variables: `vars` (global, group, room, template) may be a list of
 #              variable files and mappings, merged in order; a later entry wins.
+#   Parameters: `include: path/file.yml` in an element (group, room, ...)
+#              adds the file's parameters as defaults; the element's own keys
+#              win.  See rooms/box_walls.yml.
 #
 # Paths are relative to the file that contains them (or absolute).
 # The same file can be included many times; circular includes are errors.

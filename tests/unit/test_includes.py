@@ -1,4 +1,4 @@
-"""Includes: element entries with `type: <file>.yml` (floor_planner.includes)."""
+"""Includes: elements (`type: <file>.yml`), variables (`vars` lists) and parameters (`include`)."""
 
 import pytest
 import yaml
@@ -285,3 +285,71 @@ def test_project_with_included_vars(tmp_path):
          'elements': [_arrow('in_group', 'x', 'y')]},
     ]}, vars=['common/sizes.yml', {'offset': 4}])
     assert _arrows(created) == {'global': (4, 0), 'in_group': (6, 3)}
+
+
+# ── Parameter includes ────────────────────────────────────────────────────────
+
+def test_params_are_defaults_own_keys_win(tmp_path):
+    _write(tmp_path / 'style.yml', {'length': 2, 'color': 'red', 'label': 'from_file'})
+    main = _write(tmp_path / 'main.yml', [_arrow('a', include='style.yml')])
+    assert YamlLoader().load(main) == [{**_arrow('a'), 'color': 'red'}]
+    assert list(YamlLoader().load(main)[0])[0] == 'type'        # own keys keep their order
+
+
+def test_params_nested_mappings_merge_lists_replace(tmp_path):
+    _write(tmp_path / 'style.yml', {
+        'textures': {'top': {'texture': 't.jpg'}, 'underside': {'texture': 'u.jpg', 'diffuse': [1, 1, 1]}},
+        'size': [1, 2]})
+    main = _write(tmp_path / 'main.yml', [{'type': 'gable_roof', 'include': 'style.yml', 'size': [3, 4],
+                                           'textures': {'underside': {'diffuse': [2, 2, 2]}}}])
+    assert YamlLoader().load(main) == [{'type': 'gable_roof', 'size': [3, 4], 'textures': {
+        'underside': {'texture': 'u.jpg', 'diffuse': [2, 2, 2]}, 'top': {'texture': 't.jpg'}}}]
+
+
+def test_params_list_later_file_wins_and_nesting_relative(tmp_path):
+    _write(tmp_path / 'lib' / 'base.yml', {'color': 'red', 'length': 1, 'label': 'base'})
+    _write(tmp_path / 'lib' / 'style.yml', {'include': 'base.yml', 'color': 'blue'})
+    _write(tmp_path / 'other.yml', {'length': 5})
+    main = _write(tmp_path / 'main.yml', {'type': 'group', 'include': ['lib/style.yml', 'other.yml']})
+    assert YamlLoader().load(main) == {'type': 'group', 'color': 'blue', 'length': 5, 'label': 'base'}
+
+
+def test_params_vars_merge_file_first(tmp_path):
+    _write(tmp_path / 'sizes.yml', {'a': 1, 'b': 2})
+    _write(tmp_path / 'lib' / 'style.yml', {'vars': ['../sizes.yml', {'c': 'a + b'}]})
+    main = _write(tmp_path / 'main.yml', {'include': 'lib/style.yml', 'vars': {'b': 5}})
+    assert YamlLoader().load(main) == {'vars': {'a': 1, 'b': 5, 'c': 'a + b'}}
+
+
+def test_params_file_can_bring_type_and_elements(tmp_path):
+    _write(tmp_path / 'parts.yml', [_arrow('p')])
+    _write(tmp_path / 'boxed.yml', {'type': 'group', 'elements': [{'type': 'parts.yml'}]})
+    main = _write(tmp_path / 'main.yml', [{'include': 'boxed.yml', 'label': 'g'}])
+    assert YamlLoader().load(main) == [{'label': 'g', 'type': 'group', 'elements': [_arrow('p')]}]
+
+
+@pytest.mark.parametrize('files, error', [
+    ({'main.yml': {'include': 'main.yml'}}, 'circular include'),
+    ({'main.yml': [{'include': 'a.yml'}], 'a.yml': {'include': 'main.yml'}}, 'circular include'),
+    ({'main.yml': {'include': 'missing.yml'}}, 'file not found'),
+    ({'main.yml': {'include': {'a': 1}}}, 'takes a parameter file'),
+    ({'main.yml': {'include': 'a.yml'}, 'a.yml': [1, 2]}, 'holds a mapping of parameters'),
+])
+def test_params_errors(tmp_path, files, error):
+    for name, content in files.items():
+        _write(tmp_path / name, content)
+    with pytest.raises((ValueError, FileNotFoundError), match=error):
+        YamlLoader().load(tmp_path / 'main.yml')
+
+
+def test_project_with_included_params(tmp_path):
+    _write(tmp_path / 'common' / 'arrow.yml', {'length': 'len', 'anchor_point': [0, 'y']})
+    created = _run(tmp_path, {'elements': [
+        {'type': 'group', 'vars': {'len': 3, 'y': 2}, 'elements': [
+            {'type': 'dimension_arrow', 'label': 'a', 'include': 'common/arrow.yml'},
+            {'type': 'dimension_arrow', 'label': 'b', 'include': 'common/arrow.yml', 'anchor_point': [4, 1]},
+        ]},
+    ]})
+    arrows = {e.label: e for e in created if isinstance(e, DimensionArrow)}
+    assert tuple(arrows['a'].anchor_point) == (0, 2) and tuple(arrows['b'].anchor_point) == (4, 1)
+    assert arrows['a'].length == 3
