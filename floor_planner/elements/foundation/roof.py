@@ -68,6 +68,12 @@ class _RoofBase(FaceTexturesMixin, Element):
                             at z = z_axis_size (default True).  Only honoured when
                             the ridge runs along X; this is the high-eave edge
                             (ridge) of a single-slope roof.
+        inner_height      – 3D: rise of the underside (ceiling) plane above
+                            v_anchor; default None = ``height`` (underside parallel
+                            to the outer surface).  Any value: lower for a scissor
+                            truss, 0 for a flat ceiling.  With an eave
+                            extension the underside bends at the footprint's eave
+                            line: the overhang's bottom is parallel to the roof.
         textures          – optional per-face textures for the 3D export (see
                             ``floor_planner.face_textures``); faces: the slopes of
                             the roof type (``_face_schema``), ``underside``, ``edges``
@@ -106,6 +112,7 @@ class _RoofBase(FaceTexturesMixin, Element):
             draw_edge_b: bool = True,
             draw_x_axis_edge: bool = True,
             textures: dict | None = None,
+            inner_height: float | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -116,6 +123,8 @@ class _RoofBase(FaceTexturesMixin, Element):
             height=height if height is not None else self._default_height(),
         )
         self._init_face_textures(textures)
+        # 3D: rise of the underside above v_anchor; None = height (parallel to the outer surface)
+        self.inner_height = inner_height
         self.x_axis_size = size[0]
         self.z_axis_size = size[1]
         self.orientation_angle = orientation_angle
@@ -235,6 +244,7 @@ class GableRoof(VertInfoRoof, GableRoofGeometry3D, _RoofBase):
             extension_a: float = 0,
             extension_b: float = 0,
             roof_thickness: float = 0.4,
+            inner_height: float | None = None,
             draw_edge_a: bool = True,
             draw_edge_b: bool = True,
             draw_ridge: bool = True,
@@ -250,6 +260,7 @@ class GableRoof(VertInfoRoof, GableRoofGeometry3D, _RoofBase):
             label=label,
             id=id,
             textures=textures,
+            inner_height=inner_height,
             draw_edge_a=draw_edge_a,
             draw_edge_b=draw_edge_b,
             draw_x_axis_edge=True,  # outline edge at lz=z must always be drawn; the ridge is drawn separately below
@@ -324,7 +335,7 @@ class HippedRoof(VertInfoRoof, HippedRoofGeometry3D, _RoofBase):
     YAML type: ``hipped_roof``
 
     Parameters: see _RoofBase.
-    Extra parameter: roof_thickness (default 0.4)
+    Extra parameters: roof_thickness (default 0.4), inner_height (see _RoofBase)
 
     Faces for ``textures``: ``slope_front`` / ``slope_back`` / ``slope_left`` /
     ``slope_right`` (the slope facing local −Z / +Z / −X / +X, hips included),
@@ -344,6 +355,7 @@ class HippedRoof(VertInfoRoof, HippedRoofGeometry3D, _RoofBase):
             label: str | None = None,
             id: str | None = None,
             roof_thickness: float = 0.4,
+            inner_height: float | None = None,
             textures: dict | None = None,
     ):
         super().__init__(
@@ -356,6 +368,7 @@ class HippedRoof(VertInfoRoof, HippedRoofGeometry3D, _RoofBase):
             label=label,
             id=id,
             textures=textures,
+            inner_height=inner_height,
         )
         self.roof_thickness = roof_thickness or 0.4
 
@@ -392,6 +405,7 @@ class SingleSlopeRoof(VertInfoRoof, SingleSlopeRoofGeometry3D, _RoofBase):
             id: str | None = None,
             extension: float = 0,
             roof_thickness: float = 0.4,
+            inner_height: float | None = None,
             draw_edge_a: bool = True,
             draw_edge_b: bool = True,
             draw_ridge: bool = True,
@@ -407,6 +421,7 @@ class SingleSlopeRoof(VertInfoRoof, SingleSlopeRoofGeometry3D, _RoofBase):
             label=label,
             id=id,
             textures=textures,
+            inner_height=inner_height,
             draw_edge_a=draw_edge_a,
             draw_edge_b=draw_edge_b,
             draw_x_axis_edge=draw_ridge,
@@ -479,6 +494,7 @@ class _HippedRoofOctantBase(VertInfoRoof, HippedRoofOctantGeometry3D, _RoofBase)
             id: str | None = None,
             extension: float = 0,
             roof_thickness: float = 0.4,
+            inner_height: float | None = None,
             draw_long_edge: bool = True,
             draw_short_edge: bool = False,
             textures: dict | None = None,
@@ -493,6 +509,7 @@ class _HippedRoofOctantBase(VertInfoRoof, HippedRoofOctantGeometry3D, _RoofBase)
             label=label,
             id=id,
             textures=textures,
+            inner_height=inner_height,
         )
         self.extension = extension or 0
         self.roof_thickness = roof_thickness or 0.4
@@ -613,6 +630,8 @@ class _HippedInternalOctantBase(VertInfoRoof, HippedInternalOctantGeometry3D, _R
         label             – optional label string
         extension         – extend the HIGH eave edge outward (horizontal metres, default 0)
         roof_thickness    – inner surface offset for 3D export (default 0.4)
+        inner_height      – 3D rise of the underside from the valley to the eave
+                            (default None = height; any value)
         draw_long_edge    – draw the hypotenuse (valley → corner) in 2D (default True)
         draw_short_edge   – draw the leg along the pointing direction
                             (valley → midpoint) in 2D (default False).
@@ -631,6 +650,7 @@ class _HippedInternalOctantBase(VertInfoRoof, HippedInternalOctantGeometry3D, _R
             id: str | None = None,
             extension: float = 0,
             roof_thickness: float = 0.4,
+            inner_height: float | None = None,
             draw_long_edge: bool = True,
             draw_short_edge: bool = False,
             draw_ridge: bool = True,
@@ -646,6 +666,7 @@ class _HippedInternalOctantBase(VertInfoRoof, HippedInternalOctantGeometry3D, _R
             label=label,
             id=id,
             textures=textures,
+            inner_height=inner_height,
         )
         self.extension = extension or 0
         self.roof_thickness = roof_thickness or 0.4

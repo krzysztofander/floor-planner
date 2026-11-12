@@ -601,3 +601,40 @@ floor_plans:
           underside:
             texture: surface/white-grayish-plain.jpg
             scale_relative: 1.0
+
+      # ── Inner height (3D only) ────────────────────────────────────────────────
+      # `inner_height` is the rise of the underside (ceiling) above v_anchor;
+      # default = height (underside parallel to the outer surface).  Both
+      # surfaces start at the eave line, so it changes only the ceiling angle:
+      # lower for a scissor truss, 0 for a flat ceiling.  With an extension the
+      # underside bends at the eave line: the overhang's bottom is parallel to
+      # the roof.  2D is unchanged.
+
+      - type: text_box
+        anchor_point: [14.5, 34.5]
+        lines: ['INNER HEIGHT (3D only)']
+        font_size: 9
+
+      # Scissor truss: ceiling rises 1.5 m, the roof 3 m
+      - type: gable_roof
+        anchor_point: [14.5, 27]
+        size: [9, 6]
+        height: 3.0
+        inner_height: 1.5
+        v_anchor: 2.7
+        orientation_angle: 0
+        extension_a: 0.5
+        extension_b: 0.5
+        color: '#8B4513'
+        label: 'Scissor, inner_height 1.5'
+
+      # Flat ceiling at the eave line
+      - type: gable_roof
+        anchor_point: [14.5, 20]
+        size: [9, 6]
+        height: 3.0
+        inner_height: 0
+        v_anchor: 2.7
+        orientation_angle: 0
+        color: '#8B4513'
+        label: 'Flat ceiling, inner_height 0'

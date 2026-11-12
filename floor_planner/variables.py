@@ -259,6 +259,7 @@ def resolve_element_params(params: dict, global_vars: dict, room_vars: dict = No
         'extension_a',
         'extension_b',
         'roof_thickness',
+        'inner_height',
     ]
 
     for field in fields_to_resolve:
