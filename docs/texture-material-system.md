@@ -97,7 +97,7 @@ Faces with the same resolved look form one glTF primitive; a mesh has one primit
 
 ## External Models
 
-For OBJ models, `_load_obj_as_mesh()` reads `model.mtl` next to `model.obj` and creates one primitive per `usemtl` group (unknown names → best material from the file). Each `map_Kd` is found with the lookup above and copied to `<output>/textures/`. `d` < 0.99 → `BLEND`. GLB models keep their embedded materials; 3DS and DAE models are converted by their own loaders (their textures are also searched next to the model file, then in `textures/`). Folder layout: [NAMING_CONVENTION.md](./NAMING_CONVENTION.md#external-models).
+For OBJ models, `_load_obj_as_mesh()` reads `model.mtl` next to `model.obj` and creates one primitive per `usemtl` group (unknown names → best material from the file). Each `map_Kd` is found with the lookup above and copied to `<output>/textures/`. `d` < 0.99 → `BLEND`. The door and window models accept `textures` with the faces `frame` and `panel`: each material of the `.mtl` mapped by the class's `_model_faces` is resolved like a face of a procedural element (`_model_material_overrides()`, then `_get_procedural_material()`), the primitive gets that material, `scale_relative` multiplies the model's UVs, and the mesh is cached per model and set of overrides (see `textures` of external models in [element-parameters-reference.md](element-parameters-reference.md#textures-external-models-frame-and-panel)). GLB models keep their embedded materials; 3DS and DAE models are converted by their own loaders (their textures are also searched next to the model file, then in `textures/`). Folder layout: [NAMING_CONVENTION.md](./NAMING_CONVENTION.md#external-models).
 
 ## Custom Textures
 

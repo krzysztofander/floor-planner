@@ -1216,8 +1216,8 @@ All elements listed here have `_requires_external_model = True`: if no model is 
 - `label`: str | None = None - optional label for the element
 - `id`: str | None = None - explicit ID; generated when omitted
 - `v_anchor`: float | None = None - 3D elevation of the base (meters); default depends on the element's vertical level
-- `texture_scale`: float | None = None - optional texture tiling scale (meters)
 - `models_dir`: str | None = None - base model directory to search instead of the package `models/` (the same subdirectories are searched inside it)
+- `textures`: dict | None = None - the doors, windows, glass panels/slopes and the fence gate only: look of the model's two parts, `frame` and `panel` (the glass, wood panel or chain-link mesh); see [textures of external models](#textures-external-models-frame-and-panel). Furniture and vegetation models take no `textures`
 
 **Note:** Some elements also set `secondary_normalization` (scale/rotation/translation) and `secondary_anchor_offset` internally to resize or flip the model. These are not YAML parameters.
 
@@ -1235,7 +1235,7 @@ Windows drawn in 2D like the standard [Window](#window), with a fixed-size exter
 | `model_window_double_160x120` | WindowDouble160x120 | 1.60 × 1.60 × 1.20 |
 | `model_window_double_160x140` | WindowDouble160x140 | 1.60 × 1.60 × 1.40 |
 
-**Parameters:** the common parameters, plus:
+**Parameters:** the common parameters (including `textures` with the faces `frame` and `panel`, the glass), plus:
 - `overall_thickness`: float - total window/wall depth (meters), used for 2D drawing
 - `single_line_thickness`: float = -1 - glazing line thickness in 2D; defaults to `overall_thickness / 10` if ≤ 0
 - `color`: str = 'black' - 2D drawing color
@@ -1262,6 +1262,7 @@ Drawn in 2D like a [Door](#door). In 3D it uses a fixed 0.9 × 2.1 m model (fram
 - `hinges_point`: float = 0.95 - relative hinge depth along the thickness (0-1)
 - `opening_outside`: bool = False - door opens outward
 - `door_type`: str = 'hinged' - `'hinged'` or `'sliding'` (2D drawing)
+- `textures`: dict | None = None - look of the model's `frame` and `panel` (the glass, or the wood panel of the solid doors; for the balcony doors both the wood and the glass), see [textures of external models](#textures-external-models-frame-and-panel)
 
 ### Door variants
 These take the same parameters as BalconyDoor. Only the 3D model is different.
@@ -1350,6 +1351,7 @@ Two `WindowDoor` elements placed side by side. Each child gets half of `doorway_
 - `hinges_point`: float = 0.95 - relative hinge depth (0-1)
 - `opening_outside`: bool = False - wings open outward
 - `label`: str | None = None - passed to both wings
+- `textures`: dict | None = None - passed to both wings (`frame` / `panel`)
 
 ### Composite_FenceGateDouble
 **YAML type:** `composite_fence_gate_double`
@@ -1416,8 +1418,9 @@ A static glass wall panel with an aluminium frame, placed like a Wall. The base 
 - `color`: str = '#C8E8F4' - 2D fill color
 - `label`: str | None = None
 - `v_anchor`: float | None = None
+- `textures`: dict | None = None - look of the `frame` and the `panel` (glass), see [textures of external models](#textures-external-models-frame-and-panel)
 
-**Note:** `id` is accepted; any other parameter (e.g. `texture_scale`, `models_dir`) raises a `TypeError`.
+**Note:** `id` is accepted; any other parameter (e.g. `models_dir`) raises a `TypeError`.
 
 ### AluFrame
 **YAML type:** `alu_frame`
@@ -1643,6 +1646,7 @@ The 3D model is exported only when `project.visualisation_dir` is set: each floo
 - Without an `.mtl` there is no texture and the base color is a built-in default (light grey; `wall` near white, `door` brown, `window` light blue)
 - `window`, fixed window models, `shower` and `fish_tank` always use `alphaMode: BLEND`
 - Box elements can override texture, scale and lighting per face and per element with [`textures`](#textures-per-face-textures-box-elements); the `.mtl` is then only the fallback
+- The door and window models do the same for their two parts, `frame` and `panel`, see [textures of external models](#textures-external-models-frame-and-panel)
 
 ### textures (Per-Face Textures, box elements)
 
@@ -1803,6 +1807,26 @@ elements:
 
 See `examples/3d_visualization/face_textures_demo.yml` for a complete project.
 
+### textures (External models: frame and panel)
+
+The external door and window models (`model_balcony_door`, `model_window_door`, `model_window_door_double`, `model_solid_door_1/2`, `glass_door`, `fence_gate`, the fixed-size windows, `model_window_single_any`, `glass_panel`, `alu_frame`, `glass_slope`, and the composites built from them) accept the same `textures` structure with two faces: `frame` and `panel`, the part inside the frame (glass, the wood panel of the solid doors, the chain-link mesh of the gate; for the balcony doors `panel` covers the wood panel and the glass). `default` applies to both; there are no groups and no `extras`.
+
+```yaml
+- type: model_window_door
+  anchor_point: [3.8, 4]
+  doorway_width: 1.0
+  door_width: 0.9
+  thickness: 0.3
+  textures:
+    frame: {texture: wood/wood93.jpg, scale_relative: 2}
+    panel: {opacity: 0.3, diffuse: [0.85, 0.95, 1.0]}
+```
+
+- Each part is resolved like a face of a box: the element's entry → `default` → the class default → that part's material in the model's `.mtl` → built-in. So `texture: null`, `diffuse`, `specular`, `shininess`, `opacity` (falls back to the glass's `d`) and `double_sided` work as for boxes.
+- The model's own UVs are kept: one image per face of a part, stretched, as the models look today. `scale_relative: r` repeats the image `r` times along each axis of every face (for the fence gate's mesh, whose UVs are already tiled, it multiplies the tiling). `scale_meters` is not supported (the models are stretched to the element's size by a transform, so a tile in metres is not well-defined) and raises an error.
+- Without `textures` the model's `.mtl` materials are used unchanged. Elements with the same look share one mesh.
+- Only OBJ models: `textures` on a GLB/DAE/3DS model raises an error at export.
+
 ### texture_scale (Texture Tiling, non-box elements)
 
 **Type:** `float | None`  
@@ -1811,7 +1835,7 @@ See `examples/3d_visualization/face_textures_demo.yml` for a complete project.
 Box elements use [`textures`](#textures-per-face-textures-box-elements) instead. `texture_scale` remains only for geometry that is not a box:
 
 - Sloped/roof geometry uses per-face planar UVs divided by `texture_scale` (1.0 if unset); roofs use a fixed 3.0
-- External `model_*` elements accept `texture_scale`, but keep their model's own UVs, so it has no effect there
+- External `model_*` elements do not take `texture_scale`; the door and window models take [`textures`](#textures-external-models-frame-and-panel) instead
 - Texture must be seamless/tileable for good results
 
 ---

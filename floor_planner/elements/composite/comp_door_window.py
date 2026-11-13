@@ -36,7 +36,8 @@ class Composite_WindowDoorDouble(ElementBase):
             label: str | None = None,
             id: str | None = None,
             v_anchor: float | None = None,
-            models_dir: str | None = None
+            models_dir: str | None = None,
+            textures: dict | None = None,
     ):
         super().__init__()
 
@@ -63,7 +64,8 @@ class Composite_WindowDoorDouble(ElementBase):
                 door_type='hinged',
                 label=label,
                 v_anchor=v_anchor,
-                models_dir=models_dir)
+                models_dir=models_dir,
+                textures=textures)
         )
         if True:  
             self.addToList(
@@ -81,7 +83,8 @@ class Composite_WindowDoorDouble(ElementBase):
                     door_type='hinged',
                     label=label,
                     v_anchor=v_anchor,
-                    models_dir=models_dir)
+                    models_dir=models_dir,
+                    textures=textures)
             )
         # Generate unique ID based on class name and label, or use provided ID
         self.id = id if id else generate_element_id(self.__class__.__name__, label)

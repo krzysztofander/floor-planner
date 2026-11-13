@@ -17,7 +17,8 @@ Each property of a face is resolved through these levels (first one that sets it
 
 Which face names and groups an element type accepts is set by its ``FaceSchema``
 (``FaceTexturesMixin._face_schema``); boxes use ``BOX_SCHEMA`` (the six box faces,
-the ``sides`` group and ``extras``). The chain of a face lists the entries of the
+the ``sides`` group and ``extras``), external door and window models ``MODEL_SCHEMA``
+(``frame`` and ``panel``, see ``floor_planner.elements.external_models``). The chain of a face lists the entries of the
 groups that contain it between the face entry and ``default``.
 
 See docs/features/fine-grained-textures-for-boxes.md.
@@ -78,6 +79,10 @@ class FaceSchema:
 
 # Box elements: six faces, ``sides`` = the four vertical faces, free extra faces
 BOX_SCHEMA = FaceSchema(BOX_FACES, (('sides', SIDE_FACES),), allow_extras=True)
+
+# External door / window models: the frame and the panel inside it (glass, wood, mesh)
+MODEL_FACES = ('frame', 'panel')
+MODEL_SCHEMA = FaceSchema(MODEL_FACES)
 
 
 class _Unset:

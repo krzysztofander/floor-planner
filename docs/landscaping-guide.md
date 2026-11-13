@@ -157,7 +157,7 @@ Posts at regular steps along a fence are easiest with a [repeating group](elemen
 
 A gate in a fence. In 2D it is drawn like a door (frame bars and opening arc); in 3D it is an external model with the door-swing animation of `model_window_door`: a gate leaf of round bars like `fence_post` (two uprights, two rails and a diagonal brace from the hinge corner at the bottom to the latch corner at the top) filled with chain-link mesh, the texture of `fence`. The model is 0.9 m wide and 1.8 m tall (the default height of `fence` and `fence_post`) and, like other door models, is stretched to `doorway_width` but not resized in height. The gate is on the default layer, like `fence`.
 
-Parameters: the same as [door](element-parameters-reference.md#door) / [BalconyDoor](element-parameters-reference.md#balconydoor) (`anchor_point`, `doorway_width`, `door_width`, `thickness`, `orientation_angle`, `to_the_right`, `hinges_point`, `opening_outside`, `door_type`, `color`, `label`, `v_anchor`).
+Parameters: the same as [door](element-parameters-reference.md#door) / [BalconyDoor](element-parameters-reference.md#balconydoor) (`anchor_point`, `doorway_width`, `door_width`, `thickness`, `orientation_angle`, `to_the_right`, `hinges_point`, `opening_outside`, `door_type`, `color`, `label`, `v_anchor`, and `textures` with the faces `frame` (the bars) and `panel` (the mesh), see [textures of external models](element-parameters-reference.md#textures-external-models-frame-and-panel)).
 ```yaml
 - type: fence_gate
   anchor_point: [7.0, 13.975]     # hinge-side frame corner, on the fence line

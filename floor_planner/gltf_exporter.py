@@ -568,7 +568,8 @@ class GLTFExporter:
             traceback.print_exc()
             return None
     
-    def _load_obj_as_mesh(self, obj_path: Path) -> Optional[int]:
+    def _load_obj_as_mesh(self, obj_path: Path,
+                          overrides: Optional[Dict[str, Tuple[int, float]]] = None) -> Optional[int]:
         """
         Load OBJ file and convert to glTF mesh.
 
@@ -577,11 +578,15 @@ class GLTFExporter:
 
         Args:
             obj_path: Path to OBJ file
+            overrides: material name -> (glTF material index, UV factor) for the
+                materials an element's ``textures`` replaces (see
+                ``_model_material_overrides``); the mesh is then shared only by
+                elements with the same overrides
 
         Returns:
             Mesh index if successful, None if failed
         """
-        cache_key = str(obj_path)
+        cache_key = str(obj_path) if not overrides else f"{obj_path}|{sorted(overrides.items())}"
         if cache_key in self.mesh_cache:
             return self.mesh_cache[cache_key]
 
@@ -612,11 +617,16 @@ class GLTFExporter:
                 if normals is not None:
                     primitive["attributes"]["NORMAL"] = self.buffer_builder.add_data(normals, target=34962)
 
+                override = (overrides or {}).get(mat_name)
                 if uvs is not None:
+                    if override and override[1] != 1.0:
+                        uvs = uvs * np.float32(override[1])        # scale_relative: more repeats
                     primitive["attributes"]["TEXCOORD_0"] = self.buffer_builder.add_data(uvs, target=34962)
 
-                # Assign material: prefer exact name match, then fallback to best available
-                if mat_name and mat_name in mtl_materials:
+                # Assign material: the element's override, else exact name match, else best available
+                if override:
+                    primitive["material"] = override[0]
+                elif mat_name and mat_name in mtl_materials:
                     mat_idx = self._create_gltf_material(mat_name, mtl_materials[mat_name], model_dir)
                     primitive["material"] = mat_idx
                 elif mtl_materials:
@@ -2161,9 +2171,9 @@ class GLTFExporter:
         resolved = self._resolve_element_faces(element, ['default'])['default']
         return self._get_procedural_material(element, resolved)
 
-    def _get_procedural_material(self, element: Element, resolved: ResolvedFace) -> int:
+    def _get_procedural_material(self, element: Element, resolved: ResolvedFace, kind: str | None = None) -> int:
         """
-        Get or create the glTF material for one resolved face look of a procedural element.
+        Get or create the glTF material for one resolved face look of an element.
 
         Materials are shared by all faces/elements of the same type with the same look.
         The first material of a type is named ``<type>_material``, further variants
@@ -2173,11 +2183,13 @@ class GLTFExporter:
         Args:
             element: Element the face belongs to
             resolved: Resolved face look (texture, Kd, Ks, Ns, opacity)
+            kind: Name the material is shared and named by instead of the element
+                type (a part of an external model: ``<registry key>_<face>``)
 
         Returns:
             Material index
         """
-        element_type = get_element_type_from_instance(element)
+        element_type = kind or get_element_type_from_instance(element)
         element_blend = getattr(element, 'alpha_mode', None) == "BLEND"
         cache_key = (element_type, resolved.material_key, element_blend)
         if cache_key in self.procedural_material_cache:
@@ -2286,6 +2298,56 @@ class GLTFExporter:
         
         return material_index
     
+    def _model_material_overrides(self, element: ExternalModelElement) -> Optional[Dict[str, Tuple[int, float]]]:
+        """
+        Materials of an external model replaced by the element's ``textures``.
+
+        Each material of the model's ``.mtl`` that ``element._model_faces`` maps to
+        a face (``frame`` / ``panel``) is resolved like a face of a procedural
+        element: element ``textures`` -> class ``_default_textures`` -> that
+        material's ``.mtl`` entry -> built-in; the glTF material is then built by
+        ``_get_procedural_material`` (shared by all elements of the type with the
+        same look).  ``scale_relative`` becomes a factor on the model's UVs.
+
+        Returns:
+            material name -> (material index, UV factor), or None when the element
+            sets no ``textures`` (the model's own materials are used as before)
+
+        Raises:
+            ValueError: ``textures`` on a model that is not an OBJ file
+        """
+        faces = getattr(element, '_model_faces', None)
+        if not faces or not hasattr(element, 'get_face_textures'):
+            return None
+        element_textures = element.get_face_textures()
+        class_textures = type(element).get_default_face_textures()
+        if element_textures.is_empty() and class_textures.is_empty():
+            return None
+        if element.get_model_format() != 'obj':
+            raise ValueError(f"{element.get_id()}: 'textures' is supported only for OBJ models "
+                             f"({element.get_registry_key()} is {element.get_model_format()})")
+        model_dir = element.model_path.parent
+        mtl_path = model_dir / element.model_path.with_suffix('.mtl').name
+        mtl_materials = self._parse_mtl_file(mtl_path)
+
+        def find(texture_ref: str, source: str) -> Optional[Path]:
+            from_mtl = source == '.mtl map_Kd'
+            texture_path = self.texture_manager.find_texture(texture_ref, model_dir, from_yaml=not from_mtl)
+            if texture_path is None:
+                where = mtl_path if from_mtl else f"{source} of element '{element.get_id()}'"
+                WarnMsg(f"Texture '{texture_ref}' referenced by {where} not found")
+            return texture_path
+
+        overrides = {}
+        for material, face in faces.items():
+            if material not in mtl_materials:
+                continue
+            resolved = resolve_face(face, element_textures, class_textures, mtl_materials[material], find)
+            index = self._get_procedural_material(element, resolved, kind=f"{element.get_registry_key()}_{face}")
+            factor = resolved.scale_value if resolved.scale_mode == 'relative' else 1.0
+            overrides[material] = (index, float(factor))
+        return overrides
+
     def _add_external_model_element(self, element: ExternalModelElement) -> int:
         """
         Add element with external 3D model.
@@ -2309,10 +2371,12 @@ class GLTFExporter:
         model_path = element.model_path
         model_format = element.get_model_format()
 
+        overrides = self._model_material_overrides(element)
+
         def _load_mesh(node: dict) -> None:
             """Attach mesh geometry to node in-place if model file is readable."""
             if model_path and model_format == 'obj':
-                mesh_index = self._load_obj_as_mesh(model_path)
+                mesh_index = self._load_obj_as_mesh(model_path, overrides)
                 if mesh_index is not None:
                     node["mesh"] = mesh_index
             elif model_path and model_format == '3ds':
