@@ -5,7 +5,7 @@ Author: Krzysztof Bartczak
 """
 
 from .vegetation import Tree, Shrub, Hedge, Lawn, CircularVegetation2D, VegetationElement
-from .hardscape import Fence, FencePost, GardenPath, RetainingWall, Ground
+from .hardscape import Fence, FencePost, FenceGate, GardenPath, RetainingWall, Ground
 from .water import Fountain, Pond, RectPool, OvalPool
 from .structures import (Pergola, RaisedBed, Gazebo, Deck, GenericSurface, GardenHouse,
                           Greenhouse)
@@ -16,7 +16,7 @@ from ..foundation.roof import (GableRoof, HippedRoof, SingleSlopeRoof,
                                 HalfGableEnd, HalfGableEndGlass)
 
 __all__ = ['Tree', 'Shrub', 'Hedge', 'Lawn', 'CircularVegetation2D',
-           'VegetationElement', 'Fence', 'FencePost', 'GardenPath', 'RetainingWall',
+           'VegetationElement', 'Fence', 'FencePost', 'FenceGate', 'GardenPath', 'RetainingWall',
            'Ground', 'Fountain', 'Pond', 'RectPool', 'OvalPool',
            'Pergola', 'RaisedBed', 'Gazebo', 'Deck', 'GenericSurface',
            'GardenHouse', 'Greenhouse',

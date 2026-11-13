@@ -1,0 +1,19 @@
+# Material file for the Fence Gate 3D model
+# Textures shared with the procedural fence (chain-link mesh) and fence_post (bars):
+# models/procedural/fence/fence.mtl and models/procedural/fence_post/fence_post.mtl.
+
+# Round bars (uprights, rails, diagonal brace): like fence_post
+newmtl post_mat
+Ka 0.500000 0.500000 0.500000
+Kd 1.000000 1.000000 1.000000
+Ks 0.100000 0.100000 0.100000
+Ns 10.0
+map_Kd plain_named/green-medium-green-shrub.jpg
+
+# Chain-link mesh panel: like fence
+newmtl mesh_mat
+Ka 0.500000 0.350000 0.250000
+Kd 1.000000 1.000000 1.000000
+Ks 0.100000 0.100000 0.100000
+Ns 10.0
+map_Kd landscape/chainlink.png

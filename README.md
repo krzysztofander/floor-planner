@@ -157,7 +157,7 @@ This fork includes comprehensive landscaping elements for creating site plans an
 - **Species database** - default sizes and bloom seasons by species name
 
 ### Hardscaping
-- **Fences** - multiple styles (solid, picket, chain-link, rail), round fence posts (`fence_post`)
+- **Fences** - multiple styles (solid, picket, chain-link, rail), round fence posts (`fence_post`), gates (`fence_gate`, `composite_fence_gate_double`: a door in 2D, chain-link gate leaves of round bars in 3D)
 - **Garden Paths** - various materials (gravel, stone, paving, wood, mulch)
 - **Retaining Walls** - stone course patterns
 - **Ground** - base terrain surface

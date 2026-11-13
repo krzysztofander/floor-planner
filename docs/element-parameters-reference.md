@@ -1272,6 +1272,7 @@ These take the same parameters as BalconyDoor. Only the 3D model is different.
 | `model_solid_door_1` | SolidDoor1 | 0.90 × 0.90 × 2.10 | solid full-height panel |
 | `model_solid_door_2` | SolidDoor2 | 0.90 × 0.90 × 2.10 | solid panel (second model) |
 | `glass_door` | GlassDoor | 0.90 × 0.90 × 2.10 | glass wing with aluminium frame (see [Glass Structures](#glass-structures)) |
+| `fence_gate` | FenceGate | 0.90 × 0.90 × 1.80 | garden gate: round bars like `fence_post` with chain-link mesh like `fence`; on the default layer (see the [landscaping guide](landscaping-guide.md#fencegate)) |
 
 ### WindowDoorDouble
 **YAML type:** `model_window_door_double`
@@ -1349,6 +1350,11 @@ Two `WindowDoor` elements placed side by side. Each child gets half of `doorway_
 - `hinges_point`: float = 0.95 - relative hinge depth (0-1)
 - `opening_outside`: bool = False - wings open outward
 - `label`: str | None = None - passed to both wings
+
+### Composite_FenceGateDouble
+**YAML type:** `composite_fence_gate_double`
+
+Two [`fence_gate`](landscaping-guide.md#fencegate) leaves side by side, built exactly like `Composite_WindowDoorDouble` (same parameters and halving of `doorway_width` / `door_width`; the left leaf hinged on the left, the right one on the right). On the default layer, like `fence`.
 
 ### Composite_WindowDouble
 **YAML type:** `composite_model_window_double`
@@ -1540,7 +1546,7 @@ Every element has a `v_anchor` and a `height` attribute. They control 2D drawing
 | `VertInfoLvl00` | -0.01 | – | `lawn`, `garden_path` |
 | `VertInfoFloors` | 0.00 | 0.02 | `floor` |
 | `VertInfoLvl01` | 0.01 | – | walls, `fence`, `fence_post`, `retaining_wall`, `hedge`, `shrub`, `tree`, `deck`, `surface`, `greenhouse`, `gazebo`, pools, `fountain`, `glass_panel`, `alu_frame` |
-| `VertInfoDoor` | 0.02 | 2.1 | `door`, `glass_door`, `solid_glass_door`, `model_balcony_door`, `model_window_door(_double)`, `model_solid_door_1/2` |
+| `VertInfoDoor` | 0.02 | 2.1 | `door`, `glass_door`, `solid_glass_door`, `model_balcony_door`, `model_window_door(_double)`, `model_solid_door_1/2`, `fence_gate` |
 | `VertInfoLvl03` | 0.03 | – | furniture, appliances, bathroom fixtures, beds, `tabletop`, `fish_tank`, `generic_tank` |
 | `VertInfoLvl04` | 0.04 | – | `generic_storage`, `storage40`, `storage60`, `tv` |
 | `VertInfoOutlets` | 0.30 | 0.08 | `power_outlet` |

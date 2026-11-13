@@ -152,6 +152,23 @@ Posts at regular steps along a fence are easiest with a [repeating group](elemen
     - {type: fence_post, anchor_point: [post_x, 0]}
 ```
 
+### FenceGate
+**YAML type:** `fence_gate`
+
+A gate in a fence. In 2D it is drawn like a door (frame bars and opening arc); in 3D it is an external model with the door-swing animation of `model_window_door`: a gate leaf of round bars like `fence_post` (two uprights, two rails and a diagonal brace from the hinge corner at the bottom to the latch corner at the top) filled with chain-link mesh, the texture of `fence`. The model is 0.9 m wide and 1.8 m tall (the default height of `fence` and `fence_post`) and, like other door models, is stretched to `doorway_width` but not resized in height. The gate is on the default layer, like `fence`.
+
+Parameters: the same as [door](element-parameters-reference.md#door) / [BalconyDoor](element-parameters-reference.md#balconydoor) (`anchor_point`, `doorway_width`, `door_width`, `thickness`, `orientation_angle`, `to_the_right`, `hinges_point`, `opening_outside`, `door_type`, `color`, `label`, `v_anchor`).
+```yaml
+- type: fence_gate
+  anchor_point: [7.0, 13.975]     # hinge-side frame corner, on the fence line
+  doorway_width: 1.0
+  door_width: 0.9
+  thickness: 0.1
+  opening_outside: true
+  label: 'Gate'
+```
+A double gate (two leaves, hinged left and right) is `composite_fence_gate_double`, with the same parameters: each leaf gets half of `doorway_width` and `door_width`.
+
 ### GardenPath
 **YAML type:** `garden_path`
 - `anchor_point`: tuple[float, float] - bottom-left corner

@@ -83,6 +83,27 @@ reusable_elements:
         - type: fence_post
           anchor_point: [post_x, 0]
 
+    # Gate at the end of the chain-link fence (fence_gate): a door in 2D, in 3D a
+    # gate leaf of round bars with chain-link mesh, swinging like a door
+    - type: fence_gate
+      anchor_point: [7.0, 13.975]       # hinge corner on the fence line (fence thickness 0.05)
+      doorway_width: 1.0
+      door_width: 0.9
+      thickness: 0.1
+      orientation_angle: 0
+      opening_outside: true           # swings away from the label
+      label: 'Gate'
+
+    # Double gate at the end of the solid fence (composite_fence_gate_double): two leaves
+    - type: composite_fence_gate_double
+      anchor_point: [7.0, 2.0]          # on the solid fence (thickness 0.15)
+      doorway_width: 2.0
+      door_width: 1.8
+      thickness: 0.15
+      orientation_angle: 0
+      opening_outside: true
+      label: 'Double gate'
+
     # Garden paths with different materials
     - type: garden_path
       anchor_point: [10.0, 2.0]
@@ -193,7 +214,7 @@ floor_plans:
         anchor_point: [2.0, 16.5]
         lines:
           - 'Hardscaping Elements Overview:'
-          - 'Left: fences (solid, picket, chain-link, rail, posts)'
+          - 'Left: fences (solid, picket, chain-link, rail, posts, gates)'
           - 'Middle: 5 path materials (gravel, stone, paving, wood, mulch)'
           - 'Right: 3 retaining walls with different orientations'
         font_size: 10
