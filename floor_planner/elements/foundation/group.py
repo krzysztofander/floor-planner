@@ -15,6 +15,7 @@ Author: Krzysztof Bartczak
 
 
 import copy
+import re
 import matplotlib.axes
 
 from ...layers import pop_layer
@@ -23,6 +24,24 @@ from ...variables import resolve_constants, resolve_element_params, resolve_repe
 from ..element import Element
 from ..symbols.info import DimensionArrow
 
+
+
+def construct_element(element_class: type, element_type: str, params: dict):
+    """
+    ``element_class(**params)``; a parameter the element does not take is a
+    ValueError naming the element and the parameter (it may come from a
+    ``macro`` or an ``include`` file rather than the element's own keys).
+    """
+    try:
+        return element_class(**params)
+    except TypeError as error:
+        match = re.search(r"unexpected keyword argument '(\w+)'", str(error))
+        if not match:
+            raise
+        label = f" {params['label']!r}" if params.get('label') is not None else ""
+        raise ValueError(
+            f"{element_type}{label}: unknown parameter {match.group(1)!r} "
+            "(if not written on the element, it comes from its `macro` or `include`)") from None
 
 class Group(Element):
     """
@@ -422,7 +441,7 @@ class Group(Element):
                 if element_type in ('wall', 'wallnd') and 'color' not in element_def:
                     element_def['color'] = color
 
-                child = element_class(**element_def)
+                child = construct_element(element_class, element_type, element_def)
                 child.set_layer(layer)
 
             floor_plan.add_element(child)

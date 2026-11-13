@@ -76,7 +76,15 @@ The section named `vars` can be used to define variables that can be later used 
 The section named `reusable_elements` is designed to store arbitrary collections of elements that can be used by individual floor plans. Demo example uses it to define walls, windows, and doors.
 Reusable elements can be loaded from separate YAML files. Please see the `examples`.
 
-Any element list can include another YAML file with `- type: path/file.yml` (relative to the including file, or absolute). The file's elements are inserted in place and use the variables of the group or room they land in; included files can include further files. Variables can be included too: `vars: [common/sizes.yml, {wall_t: 0.2}]` merges variable files and local values in order, the later winning. Parameters shared by many elements can go to a file too: `include: common/roof_style.yml` in an element (or group, room) adds the file's parameters as defaults, the element's own keys winning. See *Includes* in `docs/element-parameters-reference.md` and `examples/templates/includes_demo`.
+Any element list can include another YAML file with `- type: path/file.yml` (relative to the including file, or absolute).
+The file's elements are inserted in place and use the variables of the group or room they land in.
+Included files can include further files. 
+Variables can be included too: `vars: [common/sizes.yml, {wall_t: 0.2}]` merges variable files and local
+values in order, the later winning. Parameters shared by many elements can go to a file too: `include: common/roof_style.yml`
+in an element (or group, room) adds the file's parameters as defaults, the element's own keys winning.
+
+Within a group or room, named sets of parameters can be defined in `macros:` and used with `macro: name` in any element inside.
+See *Includes* in `docs/element-parameters-reference.md` and `examples/templates/includes_demo`.
 
 Finally, settings of individual floor plans are listed. These settings might include:
 * Title

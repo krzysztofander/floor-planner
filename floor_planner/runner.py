@@ -12,6 +12,7 @@ from collections import defaultdict
 
 
 from floor_planner import elements
+from floor_planner.elements.foundation.group import construct_element
 from floor_planner.floor_plan import FloorPlan
 from floor_planner.includes import YamlLoader
 from floor_planner.layers import BUILTIN_LAYERS, parse_layers, pop_layer
@@ -317,7 +318,7 @@ def run_project(config_path: str | Path, *, dpi: float | None = None) -> RunResu
             element_params.pop('type')
             layer = pop_layer(element_params, element_type)
             element_params = resolve_element_params(element_params, global_vars)
-            element = element_class(**element_params)
+            element = construct_element(element_class, element_type, element_params)
             element.set_layer(layer)
             floor_plan.add_element(element)
             all_elements.append(element)

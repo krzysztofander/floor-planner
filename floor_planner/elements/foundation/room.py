@@ -14,7 +14,7 @@ from ...variables import resolve_element_params
 from ..symbols.info import DimensionArrow, TextBox
 from ...options import get_label_color, get_element_option
 from .surfaces import Floor, Ceiling
-from .group import Group
+from .group import Group, construct_element
 
 _SURFACE_TYPES = {'floor': Floor, 'ceiling': Ceiling}
 
@@ -198,7 +198,7 @@ class Room(Group):
             surface_def['anchor_point'] = inner_anchor
             surface_def['size'] = inner_size
 
-            element = surface_class(**surface_def)
+            element = construct_element(surface_class, surface_type, surface_def)
             element.set_layer(layer)
             floor_plan.add_element(element)
             all_elements.append(element)

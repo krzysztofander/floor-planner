@@ -649,7 +649,38 @@ textures:
 - **Values** are taken as written and resolved where they land, so they may use the variables visible there (`v_anchor: ceiling_h + wieniec_h`).
 - **The parameter file** holds a mapping; it may include other parameter files (`include`), variable files and elements, relative to its own folder. It may even supply `type`. An empty file adds nothing. Circular includes are errors.
 
-Example of all three kinds of includes: `examples/templates/includes_demo/project_main.yml`.
+### Macros
+
+A macro is a named set of parameters, defined in a `group`, a `room` or a group template (`macros`) and used with the `macro` key (a name or a list of names):
+
+```yaml
+- type: group
+  label: DACH
+  macros:
+    roof:
+      v_anchor: wysokosc_sufitu + g_wysokosc_wieniec
+      height: g_wysokosc_dachu
+    flat_ceiling:
+      macro: roof                   # a macro may use macros
+      inner_height: 0
+      textures:
+        underside: {texture: surface/white-grayish-plain.jpg, diffuse: [1.15, 1.15, 1.18]}
+  elements:
+    - type: gable_roof
+      macro: flat_ceiling           # or a list: [roof, other]
+      anchor_point: [0, 0]
+      size: [8, 6]
+```
+
+- **Use:** a macro inserts its parameters like an [`include` file](#including-parameters): they are defaults (the mapping's own keys win; with a list of macros a later one wins), nested mappings (`textures`) merge key by key, lists and other values are replaced, `vars` combine. The values are resolved where they land, with the variables visible there.
+- **Precedence** on one mapping: `include` files, then macros, then its own keys.
+- **Scope:** a macro is visible in its container and everything inside it: elements, nested groups and rooms, element includes landing there, and the container's own `macro` key. A nested container's macro of the same name overrides the outer one inside it (and may be based on it: `dim: {macro: dim, color: orange}`).
+- **Not global:** `macros` at the top of the settings or in a floor plan is an error; wrap the elements in a group. Macros of a group do not reach group templates used inside it (`from_template`): a template sees only its own `macros`.
+- **A macro body** may use the macros visible where it is defined: outer ones and those defined before it in the same section; and `include` files (relative to the file defining the macro).
+- **Macro files:** `macros` may be a file name or a list of macro files and mappings, merged like [`vars`](#including-variables): a later entry wins and keeps the position of the earlier one (macros after it that use it get the new one); a *file* redefining a name of an earlier entry prints a warning. A macro file is a mapping `name: parameters`, the same written as a `macros:` section, or a list of macro files and mappings.
+- **Errors:** an unknown macro name lists the macros visible there. A parameter the element does not take (for example `draw_edge_a` from a macro used on an octant) is an error naming the element and the parameter. Unused macros are not reported.
+
+Example of all the includes and macros: `examples/templates/includes_demo/project_main.yml`.
 
 
 ## Roofs
