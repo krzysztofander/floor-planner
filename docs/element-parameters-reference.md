@@ -303,6 +303,7 @@ Room defined by 4 walls forming a rectangle, with optional other elements. A roo
 - `purpose`: str | None = None - optional purpose (e.g. living space, outdoor, storage); the `report` area list groups labeled rooms by `purpose` under the heading "`<purpose>` room areas:" (rooms without a purpose go under "Other"), each group with its own total
 - `vars`: dict = {} - scoped variables (alias: `constants`), same rules as for [Group](#group)
 - `embedded_dimensions`: bool = True - if `false`, `dimension_arrow` elements defined within the room (including nested groups/rooms) are not rendered; same rules as for [Group](#group). Does not affect the `dimensions` display option below
+- `id`, `macros`, `force_macros`, `include`, `macro` as for [Group](#group). Any other key (also `layer`, `from_template`, `repeat_count`, `repeat_next`) is an error naming the room and, when one is close, the key probably meant
 
 **Display options** (`default_options.Room` or per-floor-plan `options.Room`):
 - `label_color`: str - color of the room label
@@ -396,6 +397,8 @@ A lightweight container that positions child elements relative to a shared `anch
 - `embedded_dimensions`: bool = True — if `false`, `dimension_arrow` elements defined within the group are not rendered (they are skipped when the group is built). Applies to nested groups and rooms too: a nested container cannot set it back to `true`, but a nested container may set it to `false` while its parent keeps its own arrows. Can also be set in a template and overridden by the instance. When the group does not set it, the default comes from the floor plan option `options.Group.embedded_dimensions` (or `default_options.Group`), then `true`. `options.Group` applies to groups only; rooms use `options.Room`
 - `repeat_count`: int | str = 1 — how many times the group's elements are created: a whole number ≥ 0, a variable or an expression (`5`, `n`, `n - 1`; `5.0` is accepted). Evaluated once, after `vars`. `0` creates nothing, so a count taken from a `0`/`1` variable works as a condition. Limit: 10 000 per group. See [Repetition](#repetition)
 - `repeat_next`: dict = {} — `variable: expression` pairs giving the values of the group's own `vars` for the next iteration; see [Repetition](#repetition)
+- `id`: str | None = None — explicit ID (default: generated from the class name and label); `macros`, `force_macros`, `include`, `macro`: see [Includes](#includes)
+- **Any other key is an error** naming the group (or the group template holding it) and, when one is close, the key probably meant: `force_macro` → "did you mean 'force_macros'?". A `layer` key is an error too: a container has no layer; put its elements on one with a forced macro `{layer: name}`
 
 **Merge rules when `from_template` is used:**
 - template `vars` supply defaults; instance `vars` override them

@@ -30,6 +30,9 @@ class Room(Group):
     (inner/outer dimensions, areas, corner coordinates).
     """
 
+    # A room has a `purpose`; it does not repeat and takes no template
+    KNOWN_KEYS = (Group.KNOWN_KEYS - {'from_template', 'repeat_count', 'repeat_next'}) | {'purpose'}
+
     def __init__(
             self,
             walls: list,
@@ -131,6 +134,7 @@ class Room(Group):
                 "not supported in a room. To repeat a room, put it in a group with "
                 "repeat_count / repeat_next"
             )
+        cls._check_keys(params, cls._describe(params, params.get('label')))
 
         room_vars, anchor, color, label = cls._resolve_params(params, global_vars, parent_offset)
         purpose = params.get('purpose',None)

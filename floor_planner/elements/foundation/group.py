@@ -15,6 +15,7 @@ Author: Krzysztof Bartczak
 
 
 import copy
+import difflib
 import re
 import matplotlib.axes
 
@@ -79,6 +80,13 @@ class Group(Element):
     """
 
     IS_CONTAINER = True
+    # Keys a YAML definition of this container may have (`type` stays on top-level
+    # entries; `macros`, `force_macros`, `include` and `macro` are consumed by the loader)
+    KNOWN_KEYS = frozenset({
+        'type', 'label', 'id', 'anchor_point', 'color', 'vars', 'constants', 'elements',
+        'embedded_dimensions', 'from_template', 'repeat_count', 'repeat_next',
+        'macros', 'force_macros', 'include', 'macro',
+    })
 
     # Class-level template registry: populated once per config load.
     _group_templates: dict = {}
@@ -135,6 +143,7 @@ class Group(Element):
                 f"Template {template_name!r} itself contains 'from_template'. "
                 "Template composition is not supported."
             )
+        cls._check_keys(template, f"group template {template_name!r}")
 
         # Build merged params
         merged = dict(template)  # shallow copy of template as the base
@@ -184,11 +193,36 @@ class Group(Element):
             )
         return value
 
-    @staticmethod
-    def _describe(params: dict, label) -> str:
+    @classmethod
+    def _describe(cls, params: dict, label) -> str:
         """Short description of a container for messages: its label or ID."""
+        kind = cls.__name__.lower()
         name = label if label is not None else params.get('id')
-        return f"group {name!r}" if name is not None else "group (no label or id)"
+        return f"{kind} {name!r}" if name is not None else f"{kind} (no label or id)"
+
+    @classmethod
+    def _check_keys(cls, params: dict, where: str) -> None:
+        """
+        Abort on a key the container does not know (a typo such as ``force_macro``
+        would otherwise be ignored silently).
+
+        :raises ValueError:
+            naming the unknown keys, with the closest known key as a hint
+        """
+        unknown = [key for key in params if key not in cls.KNOWN_KEYS]
+        if not unknown:
+            return
+        kind = cls.__name__.lower()
+        hints = []
+        for key in unknown:
+            if key == 'layer':
+                hints.append("'layer' (a container has no layer; to put its elements on one, force a macro "
+                             "`{layer: name}` with `force_macros`)")
+                continue
+            close = difflib.get_close_matches(str(key), sorted(cls.KNOWN_KEYS), n=1, cutoff=0.6)
+            hints.append(f"{key!r} (did you mean {close[0]!r}?)" if close else repr(key))
+        raise ValueError(f"{where}: unknown key(s) {', '.join(hints)}; "
+                         f"keys of a {kind}: {sorted(cls.KNOWN_KEYS - {'type'})}")
 
     @staticmethod
     def _with_suffix(value, suffix: str):
@@ -508,6 +542,7 @@ class Group(Element):
             global_vars = {}
 
         params = cls._apply_template(params)
+        cls._check_keys(params, cls._describe(params, params.get('label')))
 
         container_vars, anchor, color, label = cls._resolve_params(params, global_vars, parent_offset)
         embedded_dimensions = cls._resolve_embedded_dimensions(params)
