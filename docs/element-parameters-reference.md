@@ -1907,7 +1907,7 @@ floor_plans:
 - `force_color`: colour | None = None - colour for all lines, edges, fills and texts of the layer; white and transparent colours are kept
 - `alpha`: float = 1.0 - 0 to 1, multiplies the opacity of the layer
 
-A floor plan also accepts `export_3d`: bool = true; `false` skips its 3D export.
+A floor plan also accepts `export_3d`: bool = true; `false` skips its 3D export. And `disabled`: bool = false; `true` leaves the floor plan out of the run entirely (no elements are built, no 2D image or PDF page, no 3D export, nothing in the report), with the message `Floor plan '<name>' disabled in floor plan options`. Handy while working on one floor plan of a large project.
 
 Built-in layers: `construction`, `furniture`, `vegetation`, `electric`, `water`, `roof`, `default`. Each element type has one of them as default; the `layer` parameter of an element overrides it. In 3D, a wall gets openings from the doors and windows exported with it, whatever their layer. Details and the default layer of each element type: [docs/features/layers.md](features/layers.md).
 

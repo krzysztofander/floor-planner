@@ -327,6 +327,15 @@ def run_project(config_path: str | Path, *, dpi: float | None = None) -> RunResu
     floor_plans = []
     floor_plan_layouts = []
     for floor_plan_index, floor_plan_params in enumerate(settings['floor_plans']):
+        # `disabled: true` leaves the floor plan out of the run: no elements, no 2D, no 3D
+        disabled = floor_plan_params.get('disabled', False)
+        if not isinstance(disabled, bool):
+            raise ValueError(f"floor_plans[{floor_plan_index}].disabled: expected true or false, got {disabled!r}")
+        if disabled:
+            title = (floor_plan_params.get('title') or {}).get('text')
+            print(f"Floor plan {title or f'floor_plan_{floor_plan_index}'!r} disabled in floor plan options")
+            continue
+
         # Merge floor plan options with defaults (floor plan options override defaults)
         floor_plan_options = floor_plan_params.get('options', {})
         if floor_plan_options:
