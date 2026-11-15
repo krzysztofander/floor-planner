@@ -138,11 +138,11 @@ class Fence(VertInfoLvl01, RectangularElement):
             # Forward diagonal
             p1 = rotate_point(self.anchor_point, offset, 0, math.radians(self.orientation_angle))
             p2 = rotate_point(self.anchor_point, offset + 0.1, self.thickness, math.radians(self.orientation_angle))
-            ax.plot([p1[0], p2[0]], [p1[1], p2[1]], color='gray', linewidth=0.3, alpha=0.5)
+            ax.plot([p1[0], p2[0]], [p1[1], p2[1]], color='gray', linewidth=0.8, alpha=1)
             # Backward diagonal
             p3 = rotate_point(self.anchor_point, offset, self.thickness, math.radians(self.orientation_angle))
             p4 = rotate_point(self.anchor_point, offset + 0.1, 0, math.radians(self.orientation_angle))
-            ax.plot([p3[0], p4[0]], [p3[1], p4[1]], color='gray', linewidth=0.3, alpha=0.5)
+            ax.plot([p3[0], p4[0]], [p3[1], p4[1]], color='gray', linewidth=0.8, alpha=1)
 
     def _draw_rail_pattern(self, ax: matplotlib.axes.Axes) -> None:
         """Draw horizontal rails for rail fence."""
