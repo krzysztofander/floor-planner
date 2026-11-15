@@ -492,6 +492,116 @@ def test_project_with_macros(tmp_path):
     assert arrows['a'].length == 3
 
 
+# ── Forced macros ─────────────────────────────────────────────────────────────
+
+def _forced(elements, forced, macros=None, **extra):
+    return _group(elements, macros=macros, force_macros=forced, **extra)
+
+
+def test_forced_macro_added_to_every_element_own_keys_win(tmp_path):
+    loaded = _load(tmp_path, [_forced([{'type': 'x'}, {'type': 'y', 'p': 'own'}], ['m'], macros={'m': {'p': 1, 'q': 2}})])
+    assert loaded == [{'type': 'group', 'elements': [{'type': 'x', 'p': 1, 'q': 2}, {'type': 'y', 'p': 'own', 'q': 2}]}]
+
+
+def test_forced_macro_forms_and_type_filter(tmp_path):
+    macros = {'a': {'a': 1}, 'b': {'b': 1}, 'c': {'c': 1}, 'd': {'d': 1}}
+    elements = [{'type': 'wall'}, {'type': 'wallnd'}, {'type': 'door'}]
+    expected = [{'type': 'wall', 'a': 1, 'b': 1, 'c': 1, 'd': 1}, {'type': 'wallnd', 'a': 1, 'b': 1, 'd': 1},
+                {'type': 'door', 'a': 1, 'd': 1}]
+    loaded = _load(tmp_path, [_forced(elements, {'a': None, 'b': ['wall', 'wallnd'], 'c': 'wall', 'd': []},
+                                      macros=macros)])
+    assert loaded[0]['elements'] == expected
+    assert _load(tmp_path, [_forced(elements, 'a', macros=macros)])[0]['elements'] == \
+        [{'type': 'wall', 'a': 1}, {'type': 'wallnd', 'a': 1}, {'type': 'door', 'a': 1}]
+    assert _load(tmp_path, [_forced(elements, ['a', 'd'], macros=macros)])[0]['elements'][2] == \
+        {'type': 'door', 'a': 1, 'd': 1}
+
+
+def test_forced_precedence_include_forced_macro_own(tmp_path):
+    _write(tmp_path / 'p.yml', {'a': 'file', 'b': 'file', 'c': 'file', 'd': 'file'})
+    loaded = _load(tmp_path, [_forced([{'type': 'x', 'd': 'own', 'macro': 'm', 'include': 'p.yml'}], ['f'],
+                                      macros={'f': {'b': 'forced', 'c': 'forced', 'd': 'forced'},
+                                              'm': {'c': 'macro', 'd': 'macro'}})])
+    assert loaded[0]['elements'] == [{'type': 'x', 'd': 'own', 'a': 'file', 'b': 'forced', 'c': 'macro'}]
+
+
+def test_forced_reach_nested_containers_but_not_the_containers(tmp_path):
+    loaded = _load(tmp_path, [_forced([
+        {'type': 'x'},
+        _forced([{'type': 'y'}, {'type': 'room', 'label': 'r', 'elements': [{'type': 'z'}]}], ['inner'],
+                macros={'inner': {'v': 'inner', 'i': 1}}, label='g'),
+    ], ['outer'], macros={'outer': {'v': 'outer', 'o': 1}})])
+    outer = loaded[0]['elements']
+    assert outer[0] == {'type': 'x', 'v': 'outer', 'o': 1}
+    assert outer[1] == {'type': 'group', 'label': 'g', 'elements': [
+        {'type': 'y', 'v': 'inner', 'o': 1, 'i': 1},
+        {'type': 'room', 'label': 'r', 'elements': [{'type': 'z', 'v': 'inner', 'o': 1, 'i': 1}]}]}
+    assert 'force_macros' not in loaded[0] and 'macros' not in loaded[0]
+
+
+def test_forced_reach_element_includes_and_included_mapping_files(tmp_path):
+    _write(tmp_path / 'parts.yml', [{'type': 'x'}, {'type': 'parts2.yml'}])
+    _write(tmp_path / 'parts2.yml', {'elements': [{'type': 'y'}]})
+    loaded = _load(tmp_path, [_forced([{'type': 'parts.yml'}], ['m'], macros={'m': {'v': 1}})])
+    assert loaded[0]['elements'] == [{'type': 'x', 'v': 1}, {'type': 'y', 'v': 1}]
+
+
+def test_forced_not_applied_to_macro_bodies_vars_or_other_mappings(tmp_path):
+    loaded = _load(tmp_path, [_forced([
+        {'type': 'x', 'textures': {'type': 'top', 'texture': 't.jpg'}, 'macro': 'n'},
+    ], ['m'], macros={'m': {'v': 1}, 'n': {'type': 'ignored', 'w': 2}}, vars=[{'type': 3}])])
+    assert loaded[0] == {'type': 'group', 'vars': {'type': 3}, 'elements': [
+        {'type': 'x', 'textures': {'type': 'top', 'texture': 't.jpg'}, 'v': 1, 'w': 2}]}
+
+
+def test_forced_in_templates_own_only(tmp_path):
+    loaded = _load(tmp_path, {
+        'group_templates': {'t': {'macros': {'m': {'v': 't'}}, 'force_macros': ['m'],
+                                  'elements': [{'type': 'x'}]}},
+        'floor_plans': [{'elements': [_forced([{'type': 'y'}], ['m'], macros={'m': {'v': 'g'}}, from_template='t')]}]})
+    assert loaded['group_templates'] == {'t': {'elements': [{'type': 'x', 'v': 't'}]}}
+    assert loaded['floor_plans'][0]['elements'][0] == {'type': 'group', 'from_template': 't',
+                                                       'elements': [{'type': 'y', 'v': 'g'}]}
+
+
+@pytest.mark.parametrize('content, error', [
+    ([_forced([], ['nope'], macros={'m': {}})], r"force_macros of group.*unknown macro 'nope'.*\['m'\]"),
+    ([_forced([], 'm')], "unknown macro 'm'; macros visible here: none"),
+    ([_forced([], {'m': 3}, macros={'m': {}})], "takes an element type or a list"),
+    ([_forced([], {'m': ['wall', '']}, macros={'m': {}})], "takes an element type or a list"),
+    ([_forced([], {'m': ['wall', 'group']}, macros={'m': {}})], r"lists \['group'\]; forced macros apply to elements"),
+    ([_forced([], 7, macros={'m': {}})], "expected a mapping"),
+    ({'force_macros': ['m'], 'floor_plans': []}, 'no global macros'),
+    ([{'type': 'wall', 'force_macros': ['m']}], '`force_macros` are defined in a group'),
+    ([_group([{'type': 'p.yml', 'force_macros': []}])], 'takes no other keys'),
+])
+def test_forced_errors(tmp_path, content, error):
+    _write(tmp_path / 'p.yml', [])
+    with pytest.raises(ValueError, match=error):
+        _load(tmp_path, content)
+
+
+def test_project_with_force_macros(tmp_path):
+    """Walls of a room get the forced parameters; the dimension arrow (filtered out) is untouched."""
+    walls = [{'type': 'wall', 'anchor_point': [0, 0], 'length': 4, 'orientation_angle': a} for a in (0, 90, 180, 270)]
+    for wall, anchor in zip(walls, ([0, 0], [4, 0], [4, 3], [0, 3])):
+        wall['anchor_point'] = anchor
+    walls[1]['length'] = walls[3]['length'] = 3
+    created = _run(tmp_path, {'elements': [
+        {'type': 'room', 'label': 'r', 'macros': {'sciana': {'thickness': 0.3, 'room_edge': True}},
+         'force_macros': {'sciana': 'wall'},
+         'elements': [*walls, _arrow('a', 0, -1, length=4)]},
+    ]})
+    room = next(e for e in created if isinstance(e, Room))
+    assert [wall.thickness for wall in room.walls] == [0.3] * 4
+    assert next(e for e in created if isinstance(e, DimensionArrow)).label == 'a'
+    # Without the filter the arrow would get room_edge, which it does not take
+    with pytest.raises(ValueError, match="dimension_arrow 'a': unknown parameter 'thickness'.*force_macros"):
+        _run(tmp_path, {'elements': [
+            {'type': 'room', 'label': 'r', 'macros': {'sciana': {'thickness': 0.3, 'room_edge': True}},
+             'force_macros': ['sciana'], 'elements': [*walls, _arrow('a', 0, -1, length=4)]}]})
+
+
 @pytest.mark.parametrize('in_group', [False, True])
 def test_unknown_parameter_error_names_element(tmp_path, in_group):
     arrow = _arrow('a', macro='m') if in_group else _arrow('a', bogus=1)

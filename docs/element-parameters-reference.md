@@ -680,6 +680,32 @@ A macro is a named set of parameters, defined in a `group`, a `room` or a group 
 - **Macro files:** `macros` may be a file name or a list of macro files and mappings, merged like [`vars`](#including-variables): a later entry wins and keeps the position of the earlier one (macros after it that use it get the new one); a *file* redefining a name of an earlier entry prints a warning. A macro file is a mapping `name: parameters`, the same written as a `macros:` section, or a list of macro files and mappings.
 - **Errors:** an unknown macro name lists the macros visible there. A parameter the element does not take (for example `draw_edge_a` from a macro used on an octant) is an error naming the element and the parameter. Unused macros are not reported.
 
+#### Forced macros
+
+A container can add macros to all its elements without writing `macro` on each of them, with `force_macros`: a mapping of visible macro names to the element types they apply to (one type, a list of types, or nothing for every element). A list of names or one name is short for "every element":
+
+```yaml
+- type: room
+  label: ŁAZIENKA
+  macros:
+    sciana: {color: orange, room_edge: true}
+    wymiar: {font_size: 8, tip_length: 0.1}
+  force_macros:
+    sciana: [wall, wallnd]          # only on these types
+    wymiar: dimension_arrow
+  elements:
+    - type: wall                    # gets color and room_edge
+      ...
+    - type: dimension_arrow         # gets font_size and tip_length
+      ...
+    - type: toilet                  # gets nothing
+```
+
+- **Reach:** everything inside the container, including the elements of nested groups and rooms (and their floor / ceiling), of element includes landing there and of `include` parameter files. Never the nested containers themselves (give them `macro`). An inner container adds its own `force_macros` to the outer ones. Like macros, forced macros do not reach the elements of a group template used inside (`from_template`); a template's own `force_macros` covers its own elements only.
+- **Precedence** on an element: `include` files, then forced macros (outer first, later wins), then the element's own `macro`, then its own keys. An element overrides a forced value simply by writing the key.
+- **The type filter** is needed in mixed containers: a forced parameter the element does not take is the same error as for `macro`. Type names are not checked against the registry; a misspelt type matches nothing.
+- **Errors:** an unknown macro name, `force_macros` outside a group, room or template, a type filter that is not a type or list of types, or one that names `group` or `room`.
+
 Example of all the includes and macros: `examples/templates/includes_demo/project_main.yml`.
 
 

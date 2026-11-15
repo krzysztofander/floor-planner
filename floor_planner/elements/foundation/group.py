@@ -41,7 +41,7 @@ def construct_element(element_class: type, element_type: str, params: dict):
         label = f" {params['label']!r}" if params.get('label') is not None else ""
         raise ValueError(
             f"{element_type}{label}: unknown parameter {match.group(1)!r} "
-            "(if not written on the element, it comes from its `macro` or `include`)") from None
+            "(if not written on the element, it comes from its `macro`, `include` or a `force_macros` of a container)") from None
 
 class Group(Element):
     """

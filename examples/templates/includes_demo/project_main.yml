@@ -17,7 +17,8 @@ project:
 #              win.  See rooms/box_walls.yml.
 #   Macros:    `macros:` in a group, room or template defines named sets of
 #              parameters, used with `macro: name` inside it; the element's
-#              own keys win.  See below.
+#              own keys win.  `force_macros:` adds macros to every element
+#              inside (optionally only to some element types).  See below.
 #
 # Paths are relative to the file that contains them (or absolute).
 # The same file can be included many times; circular includes are errors.
@@ -83,6 +84,12 @@ floor_plans:
             label: "Office"
             anchor_point: [4.2, 0]
             vars: rooms/office_vars.yml   # short for a list with one file
+            macros:
+              office_wall:                # the look of this room's walls
+                color: darkgreen
+            force_macros:
+              office_wall: wall           # forced on every wall inside, also the
+                                          # included ones; other types untouched
             elements:
               - type: rooms/box_walls.yml
               - type: dimension_arrow

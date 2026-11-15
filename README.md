@@ -83,7 +83,7 @@ Variables can be included too: `vars: [common/sizes.yml, {wall_t: 0.2}]` merges 
 values in order, the later winning. Parameters shared by many elements can go to a file too: `include: common/roof_style.yml`
 in an element (or group, room) adds the file's parameters as defaults, the element's own keys winning.
 
-Within a group or room, named sets of parameters can be defined in `macros:` and used with `macro: name` in any element inside.
+Within a group or room, named sets of parameters can be defined in `macros:` and used with `macro: name` in any element inside. `force_macros:` adds macros to every element inside, optionally only to some element types.
 See *Includes* in `docs/element-parameters-reference.md` and `examples/templates/includes_demo`.
 
 Finally, settings of individual floor plans are listed. These settings might include:
