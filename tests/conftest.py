@@ -45,6 +45,7 @@ SCENES = [
     'examples/landscaping/site_plan_complete.yml',
     # roofs, glass structures
     'examples/roofs/roofs_demo.yml',
+    'examples/roofs/roof_areas_demo.yml',
     'examples/glass_structures/glass_demo.yml',
     # 3D visualization
     'examples/3d_visualization/simple_room.yml',

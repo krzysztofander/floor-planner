@@ -27,6 +27,7 @@ from .symbols.info import DimensionArrow, TextBox
 from .lightning.lighting import CeilingLamp, LEDStrip, WallLamp, Switch
 from .symbols.multipurpose import Line, Polygon
 from .foundation.room import Room
+from .foundation.roof import RoofAreas, _RoofBase as RoofBase
 from .foundation.group import Group
 from .landscaping import (Tree, Shrub, Hedge, Lawn, Fence, FencePost, FenceGate, GardenPath, RetainingWall,
                            Fountain, Pond, Pergola, RaisedBed, Gazebo, Deck, GenericSurface,

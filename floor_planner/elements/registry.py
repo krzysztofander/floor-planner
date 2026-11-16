@@ -22,7 +22,7 @@ from .composite import *
 from .furniture import *
 from .landscaping import * 
 from .devices import *
-from .foundation.roof import (GableRoof, HippedRoof, SingleSlopeRoof,
+from .foundation.roof import (RoofAreas, GableRoof, HippedRoof, SingleSlopeRoof,
                                HippedRoofOctantLeft, HippedRoofOctantRight,
                                HippedInternalOctantLeft, HippedInternalOctantRight,
                                HalfGableEnd, HalfGableEndGlass)

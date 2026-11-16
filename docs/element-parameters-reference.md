@@ -313,7 +313,7 @@ Room defined by 4 walls forming a rectangle, with optional other elements. A roo
 - `outer_corner_label_color`: str - color for outer corner coordinate labels
 - `embedded_dimensions`: bool = True - default for the `embedded_dimensions` parameter of every room on the floor plan; a value set on the room itself wins
 
-**Floor plan report** (`report` key of a floor plan): `anchor_point`, `areas` (list labeled room inner areas), `total_area` (sum per purpose group), `notes` (list of strings), `fontsize` = 11.
+**Floor plan report** (`report` key of a floor plan): `anchor_point`, `areas` (list labeled room inner areas), `roof_areas` (list labeled roofs: `<label>: <footprint>m²/<slope>m² <pitch>°`, 0.01 m² and 0.1°, in their own columns after the room columns, grouped by the roof's `purpose`), `total_area` (per column: the sum of the room areas; for roofs the total slope area and the footprint for each pitch in use), `notes` (list of strings), `fontsize` = 11.
 
 **Note:** `from_template` is not supported for `room` (only `group` applies templates).
 
@@ -724,6 +724,7 @@ Roof elements are drawn in 2D as dashed footprint outlines (dotted lines show ea
 - `orientation_angle`: float = 0 - rotation in degrees around `anchor_point` (for `gable_roof` default is None, see below)
 - `color`: str = '#8B4513' - outline color in 2D; `'invisible'` hides it
 - `label`: str | None = None - optional label, drawn at the footprint centre
+- `purpose`: str | None = None - groups the roof in the floor plan [`report`](#room) (`roof_areas`), like a room's `purpose`; roofs without one are listed under "Other roof areas:" (not for half gable ends)
 - `roof_thickness`: float = 0.4 - thickness (vertical offset) of the roof shell in 3D (not for half gable ends)
 - `inner_height`: float | None = None - 3D only: rise of the underside (ceiling) plane above `v_anchor`, measured like `height` (for internal octants: valley to eave); None = `height`, i.e. the underside parallel to the outer surface. The underside and the outer surface both start at the eave line (the outer one `roof_thickness` higher), so only the angle of the underside changes: lower than `height` for a scissor truss (the shell is `height + roof_thickness - inner_height` thick at the ridge), `0` for a flat ceiling. Any value is accepted (also negative or above `height + roof_thickness`, where the underside crosses the outer surface). With an eave extension the underside bends at the eave line of the footprint: the bottom of the overhang runs at the angle of the roof (parallel to the outer surface), hanging from the underside's eave line, so the overhang keeps its thickness (`roof_thickness`; for internal octants `height + roof_thickness - inner_height`). Not for half gable ends
 - `draw_edge_a`: bool = True - draw the footprint edge perpendicular to the ridge at local 0 (rectangular roofs)
@@ -731,6 +732,12 @@ Roof elements are drawn in 2D as dashed footprint outlines (dotted lines show ea
 - `textures`: dict | None = None - per-face textures for the 3D export; faces: the slopes of the roof type (below), `underside`, `edges`; see [Roof faces](#roofs-per-face-textures)
 
 Ridge direction for 2D drawing of rectangular roofs: along X when `orientation_angle` is given (any value) or `x_size >= z_size`; otherwise along Z.
+
+**Display options** (`default_options.Roof` or per-floor-plan `options.Roof`, for all roof types; one type can override, e.g. `options.GableRoof`):
+- `label_color`: str - color of the roof label
+- `area`: bool = False - print the roof's areas at the label point, one line below the label when one is drawn, in the style of a room's `inner_area`: `<footprint>m²/<slope>m²` (0.1 m²) over the pitch (0.1°), e.g. `60.0m²/84.9m²` and `45.0°`
+
+**Roof areas** (see [docs/features/roof-areas.md](features/roof-areas.md)): the *slope area* is the area of the roof's outer surface, the *footprint* its projection on the plan, extensions (overhangs) included, and the *pitch* follows from `footprint = slope × cos(pitch)`. They are computed from the same surface the 3D export builds, so every roof type is covered (not half gable ends, which are walls). `roof.roof_areas()` returns them (`RoofAreas`: `slope`, `footprint`, `angles`, per-face values).
 
 ### GableRoof
 Two sloping planes meeting at a ridge (no gable-end triangles; add `half_gable_end` elements for those).

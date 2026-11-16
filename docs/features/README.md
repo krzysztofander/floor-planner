@@ -55,6 +55,7 @@ Then tell the agent:
 - [Markdown Report Refactor](markdown-report-refactor.md) - Categorised, per-floor elements report (Planning)
 - [Repeatable Groups](repeatable-groups.md) - `repeat_count` / `repeat_next` on groups, nesting and templates (Complete)
 - [Fine-Grained Textures for Roofs](fine-grained-textures-for-roofs.md) - per-slope, underside and edge `textures` on roof elements (Complete)
+- [Roof Areas](roof-areas.md) - footprint / slope area and angle of roofs on the drawing and in the floor plan report (Complete)
 
 
 ## When to Use Each Approach

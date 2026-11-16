@@ -10,11 +10,14 @@ Author: Krzysztof Bartczak
 """
 
 import math
+from dataclasses import dataclass
 
 import matplotlib.axes
+import numpy as np
 from matplotlib.patches import Rectangle, Polygon
 
 from ...utils import rotate_point, render_label_and_id
+from ...options import get_element_option, get_label_color
 from ..element import Element, RectangularElement
 from ...face_textures import FaceSchema, FaceTexturesMixin
 from ..vertical_levels import VertInfoRoof
@@ -41,6 +44,35 @@ HIPPED_ROOF_SCHEMA = _roof_schema('slope_front', 'slope_back', 'slope_left', 'sl
 # ──────────────────────────────────────────────────────────────────────────────
 # Shared base
 # ──────────────────────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class RoofAreas:
+    """
+    Areas of a roof element's outer surface (see docs/features/roof-areas.md).
+
+    ``slope`` is the true surface area, ``footprint`` its projection on the
+    plan (eave extensions included), both in m²; per slope face
+    ``footprint = slope × cos(angle)``.  ``angles`` are the distinct pitches
+    of the faces in degrees, rounded to 0.1 and ascending (one for every roof
+    type today); ``faces`` maps a slope face name to ``(slope, footprint, angle)``.
+    """
+
+    slope: float
+    footprint: float
+    angles: tuple[float, ...]
+    faces: dict[str, tuple[float, float, float]]
+
+    def angles_text(self) -> str:
+        """``45.0°``, or ``35.0°/41.2°`` for a roof with faces of different pitch."""
+        return '/'.join(f'{angle:.1f}°' for angle in self.angles)
+
+    def footprint_by_angle(self) -> dict[float, float]:
+        """Footprint area per pitch (degrees, rounded to 0.1), ascending."""
+        totals: dict[float, float] = {angle: 0.0 for angle in self.angles}
+        for _, footprint, angle in self.faces.values():
+            totals[angle] += footprint
+        return totals
+
 
 class _RoofBase(FaceTexturesMixin, Element):
     """
@@ -97,6 +129,9 @@ class _RoofBase(FaceTexturesMixin, Element):
     VALLEY_EDGE_LINESTYLE = '-.'   # internal (valley) octant edges
     EXTENSION_LINEWIDTH = 1.5      # overhang (extension) indicator lines
     EXTENSION_LINESTYLE = ':'
+    # Area text on the drawing (option ``area``): the style of a room's ``inner_area``
+    AREA_FONT_SIZE = 11
+    AREA_COLOR = 'gray'
 
     def __init__(
             self,
@@ -113,6 +148,7 @@ class _RoofBase(FaceTexturesMixin, Element):
             draw_x_axis_edge: bool = True,
             textures: dict | None = None,
             inner_height: float | None = None,
+            purpose: str | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -131,6 +167,57 @@ class _RoofBase(FaceTexturesMixin, Element):
         self.draw_edge_a = draw_edge_a
         self.draw_edge_b = draw_edge_b
         self.draw_x_axis_edge = draw_x_axis_edge
+        # Groups the roof in the floor plan report (``roof_areas``), like a room's purpose
+        self.purpose = purpose
+        self._roof_areas: RoofAreas | None = None
+
+    def roof_areas(self) -> RoofAreas:
+        """
+        Slope area, footprint and pitch of the roof, from its outer surface.
+
+        The surface at ``height`` (as the 3D export builds it, extensions
+        included) is summed triangle by triangle per slope face: the 3D area
+        gives the slope area, the area of the plan projection the footprint,
+        and ``acos(footprint / slope)`` the pitch.  ``roof_thickness`` and
+        ``inner_height`` do not change the outer surface and are ignored.
+        """
+        if self._roof_areas is None:
+            vertices, triangles, face_groups, _ = self._roof_surface(self.height, False)
+            points = np.asarray(vertices, dtype=float)
+            faces: dict[str, tuple[float, float, float]] = {}
+            for name, indices in face_groups.items():
+                corners = np.asarray([triangles[i] for i in indices], dtype=int)
+                a, b, c = (points[corners[:, k]] for k in range(3))
+                normals = np.cross(b - a, c - a)
+                slope = float(np.linalg.norm(normals, axis=1).sum() / 2)
+                footprint = float(np.abs(normals[:, 1]).sum() / 2)
+                angle = math.degrees(math.acos(min(1.0, footprint / slope))) if slope > 0 else 0.0
+                faces[name] = (slope, footprint, round(angle, 1))
+            angles = tuple(sorted({angle for _, _, angle in faces.values()}))
+            self._roof_areas = RoofAreas(slope=sum(f[0] for f in faces.values()),
+                                         footprint=sum(f[1] for f in faces.values()),
+                                         angles=angles, faces=faces)
+        return self._roof_areas
+
+    def _draw_area(self, ax: matplotlib.axes.Axes, center: tuple[float, float], rotation: float,
+                   below_label: bool) -> None:
+        """
+        The area text (``options.<Roof>.area``): footprint / slope area to 0.1 m²
+        and the pitch to 0.1°, in the style of a room's ``inner_area``, one line
+        below the label when a label is drawn.
+        """
+        areas = self.roof_areas()
+        text = f"{areas.footprint:.1f}m²/{areas.slope:.1f}m²\n{areas.angles_text()}"
+        # One label line (9 pt) plus the box padding, in the roof's own frame
+        offset = 13.0 if below_label else 0.0
+        angle = math.radians(rotation)
+        ax.annotate(
+            text, xy=center, xytext=(offset * math.sin(angle), -offset * math.cos(angle)),
+            textcoords='offset points', rotation=rotation, rotation_mode='anchor',
+            verticalalignment='top' if below_label else 'center', horizontalalignment='center',
+            color=self.AREA_COLOR, fontsize=self.AREA_FONT_SIZE,
+            bbox={'boxstyle': 'round', 'facecolor': 'white', 'alpha': 0.75, 'edgecolor': 'none'},
+        )
 
     def draw(self, ax: matplotlib.axes.Axes) -> None:
         """
@@ -178,20 +265,24 @@ class _RoofBase(FaceTexturesMixin, Element):
                     color=draw_color, linewidth=self.EDGE_LINEWIDTH, linestyle=self.EDGE_LINESTYLE,
                     zorder=self.get_zorder())
 
+        rotation = self.orientation_angle if self.orientation_angle else 0
+        center = rotate_point(self.anchor_point, self.x_axis_size / 2, self.z_axis_size / 2,
+                              math.radians(rotation))
+        self._draw_label_and_area(ax, center, rotation)
+
+    def _draw_label_and_area(self, ax: matplotlib.axes.Axes, center: tuple[float, float], rotation: float) -> None:
+        """The label (and ID) at ``center``, and under it the area text when the ``area`` option is on."""
         if self.label:
-            center = rotate_point(
-                self.anchor_point,
-                self.x_axis_size / 2,
-                self.z_axis_size / 2,
-                math.radians(self.orientation_angle if self.orientation_angle  else 0),
-            )
             render_label_and_id(
                 ax=ax,
                 element=self,
                 element_type=self.__class__.__name__,
                 position=center,
-                rotation=self.orientation_angle if self.orientation_angle  else 0
+                rotation=rotation
             )
+        if get_element_option(self.__class__.__name__, 'area', False):
+            label_drawn = self.label is not None and get_label_color(self.__class__.__name__) is not None
+            self._draw_area(ax, center, rotation, below_label=label_drawn)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -249,6 +340,7 @@ class GableRoof(VertInfoRoof, GableRoofGeometry3D, _RoofBase):
             draw_edge_b: bool = True,
             draw_ridge: bool = True,
             textures: dict | None = None,
+            purpose: str | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -261,6 +353,7 @@ class GableRoof(VertInfoRoof, GableRoofGeometry3D, _RoofBase):
             id=id,
             textures=textures,
             inner_height=inner_height,
+            purpose=purpose,
             draw_edge_a=draw_edge_a,
             draw_edge_b=draw_edge_b,
             draw_x_axis_edge=True,  # outline edge at lz=z must always be drawn; the ridge is drawn separately below
@@ -357,6 +450,7 @@ class HippedRoof(VertInfoRoof, HippedRoofGeometry3D, _RoofBase):
             roof_thickness: float = 0.4,
             inner_height: float | None = None,
             textures: dict | None = None,
+            purpose: str | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -369,6 +463,7 @@ class HippedRoof(VertInfoRoof, HippedRoofGeometry3D, _RoofBase):
             id=id,
             textures=textures,
             inner_height=inner_height,
+            purpose=purpose,
         )
         self.roof_thickness = roof_thickness or 0.4
 
@@ -410,6 +505,7 @@ class SingleSlopeRoof(VertInfoRoof, SingleSlopeRoofGeometry3D, _RoofBase):
             draw_edge_b: bool = True,
             draw_ridge: bool = True,
             textures: dict | None = None,
+            purpose: str | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -422,6 +518,7 @@ class SingleSlopeRoof(VertInfoRoof, SingleSlopeRoofGeometry3D, _RoofBase):
             id=id,
             textures=textures,
             inner_height=inner_height,
+            purpose=purpose,
             draw_edge_a=draw_edge_a,
             draw_edge_b=draw_edge_b,
             draw_x_axis_edge=draw_ridge,
@@ -498,6 +595,7 @@ class _HippedRoofOctantBase(VertInfoRoof, HippedRoofOctantGeometry3D, _RoofBase)
             draw_long_edge: bool = True,
             draw_short_edge: bool = False,
             textures: dict | None = None,
+            purpose: str | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -510,6 +608,7 @@ class _HippedRoofOctantBase(VertInfoRoof, HippedRoofOctantGeometry3D, _RoofBase)
             id=id,
             textures=textures,
             inner_height=inner_height,
+            purpose=purpose,
         )
         self.extension = extension or 0
         self.roof_thickness = roof_thickness or 0.4
@@ -553,16 +652,8 @@ class _HippedRoofOctantBase(VertInfoRoof, HippedRoofOctantGeometry3D, _RoofBase)
                     color=draw_color, linewidth=self.EXTENSION_LINEWIDTH, linestyle=self.EXTENSION_LINESTYLE,
                     zorder=self.get_zorder())
 
-        if self.label:
-            cx = (tip[0] + mid[0] + corner[0]) / 3
-            cz = (tip[1] + mid[1] + corner[1]) / 3
-            render_label_and_id(
-                ax=ax,
-                element=self,
-                element_type=self.__class__.__name__,
-                position=(cx, cz),
-                rotation=self.orientation_angle,
-            )
+        centroid = ((tip[0] + mid[0] + corner[0]) / 3, (tip[1] + mid[1] + corner[1]) / 3)
+        self._draw_label_and_area(ax, centroid, self.orientation_angle)
 
 
 class HippedRoofOctantLeft(_HippedRoofOctantBase):
@@ -655,6 +746,7 @@ class _HippedInternalOctantBase(VertInfoRoof, HippedInternalOctantGeometry3D, _R
             draw_short_edge: bool = False,
             draw_ridge: bool = True,
             textures: dict | None = None,
+            purpose: str | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -667,6 +759,7 @@ class _HippedInternalOctantBase(VertInfoRoof, HippedInternalOctantGeometry3D, _R
             id=id,
             textures=textures,
             inner_height=inner_height,
+            purpose=purpose,
         )
         self.extension = extension or 0
         self.roof_thickness = roof_thickness or 0.4
@@ -711,16 +804,8 @@ class _HippedInternalOctantBase(VertInfoRoof, HippedInternalOctantGeometry3D, _R
                     color=draw_color, linewidth=self.EXTENSION_LINEWIDTH, linestyle=self.EXTENSION_LINESTYLE,
                     zorder=self.get_zorder())
 
-        if self.label:
-            cx = (tip[0] + mid[0] + corner[0]) / 3
-            cz = (tip[1] + mid[1] + corner[1]) / 3
-            render_label_and_id(
-                ax=ax,
-                element=self,
-                element_type=self.__class__.__name__,
-                position=(cx, cz),
-                rotation=self.orientation_angle,
-            )
+        centroid = ((tip[0] + mid[0] + corner[0]) / 3, (tip[1] + mid[1] + corner[1]) / 3)
+        self._draw_label_and_area(ax, centroid, self.orientation_angle)
 
 
 class HippedInternalOctantLeft(_HippedInternalOctantBase):

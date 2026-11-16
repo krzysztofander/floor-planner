@@ -15,6 +15,7 @@ default_layout:
 default_options:
   Roof:
     label_color: 'black'
+    area: true     # footprint / slope area and pitch under every label (docs/features/roof-areas.md)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Demo: roof elements

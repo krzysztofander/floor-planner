@@ -395,7 +395,8 @@ def run_project(config_path: str | Path, *, dpi: float | None = None) -> RunResu
                 areas=report_params.get('areas', False),
                 total_area=report_params.get('total_area', False),
                 notes=report_params.get('notes', None),
-                fontsize=report_params.get('fontsize', 11)
+                fontsize=report_params.get('fontsize', 11),
+                roof_areas=report_params.get('roof_areas', False),
             )
 
         floor_plans.append(floor_plan)
