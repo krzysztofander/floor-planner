@@ -51,6 +51,7 @@ SCENES = [
     'examples/3d_visualization/simple_room.yml',
     'examples/3d_visualization/furnished_room.yml',
     'examples/3d_visualization/face_textures_demo.yml',
+    'examples/3d_visualization/vertical_defaults_demo.yml',
     # tests
     'tests/test_invisible_openings/project_main.yml',
     'tests/doors_and_windows/doors_and_windows.yml',

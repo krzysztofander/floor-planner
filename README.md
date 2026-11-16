@@ -70,6 +70,7 @@ In this section it is possible to configure:
 * Color of labels. Labels are not printed if color is not specified.
 * Adding automatic dimensions to walls.
 * Color of element's identifiers. Identifiers are not printed if their color is not specified.
+* Default `v_anchor` and `height` of walls, floors and ceilings for a project or a floor plan (`Wall`, `Floor`, `Ceiling` keys; an element's own values still win).
 
 The section named `vars` can be used to define variables that can be later used in definitions of elements. Variables can be simple numeric values or arithmetic expressions referencing other variables.
 

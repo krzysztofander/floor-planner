@@ -18,6 +18,7 @@ from floor_planner.includes import YamlLoader
 from floor_planner.layers import BUILTIN_LAYERS, parse_layers, pop_layer
 from floor_planner.project import Project
 from floor_planner.markdown_report import generate_elements_report
+from floor_planner.options import VERTICAL_DEFAULT_OPTIONS
 from floor_planner.state import reset_global_state
 from floor_planner.variables import validate_constants, resolve_constants, resolve_element_params
 
@@ -202,6 +203,29 @@ def _write_camera_json(
     print(f"  ✓ Written: camera.json")
 
 
+def _resolve_vertical_defaults(options: dict, global_vars: dict, where: str) -> dict:
+    """
+    Resolve the ``v_anchor`` / ``height`` options (defaults of walls, floors and
+    ceilings) with the global vars: ``options.Wall.height: wall_height + 0.1``.
+    Each must come out as a number; anything else is an error naming the key.
+    """
+    resolved = {}
+    for element_type, type_options in options.items():
+        if not isinstance(type_options, dict):
+            resolved[element_type] = type_options
+            continue
+        resolved[element_type] = dict(type_options)
+        for name in VERTICAL_DEFAULT_OPTIONS:
+            if name not in type_options:
+                continue
+            value = resolve_constants(type_options[name], global_vars)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"{where}.{element_type}.{name}: expected a number (or an expression of the "
+                                 f"vars), got {type_options[name]!r}")
+            resolved[element_type][name] = float(value)
+    return resolved
+
+
 def _warn_unused_layers(floor_plan: FloorPlan, index: int) -> None:
     """Warn about listed layers that are not built-in and that no element of the floor plan uses (typos)."""
     used = {element.get_layer() for element in floor_plan.elements}
@@ -262,7 +286,7 @@ def run_project(config_path: str | Path, *, dpi: float | None = None) -> RunResu
     for element_type, options in default_options.items():
         if options is not None and isinstance(options, dict):
             cleaned_options[element_type] = options
-    default_options = cleaned_options
+    default_options = _resolve_vertical_defaults(cleaned_options, global_vars, 'default_options')
 
     # Set default options globally
     elements.set_element_options(default_options)
@@ -339,6 +363,8 @@ def run_project(config_path: str | Path, *, dpi: float | None = None) -> RunResu
         # Merge floor plan options with defaults (floor plan options override defaults)
         floor_plan_options = floor_plan_params.get('options', {})
         if floor_plan_options:
+            floor_plan_options = _resolve_vertical_defaults(floor_plan_options, global_vars,
+                                                            f'floor_plans[{floor_plan_index}].options')
             # Create a merged options dict
             merged_options = copy.deepcopy(default_options)
             for element_type, type_options in floor_plan_options.items():

@@ -51,6 +51,8 @@ Straight wall without dimensions. For corners of acute or obtuse angles, conside
 - `color`: str = 'black' - color to use for drawing the wall
 - `label`: str | None = None - optional label for the element
 - `room_edge`: bool = False - if True, this wall forms the boundary of a room (used for room validation and calculations)
+- `v_anchor`: float | None = None - vertical anchor; default from `options.Wall.v_anchor` (see [vertical defaults](#defaults-from-the-options)), else 0.01 m
+- `height`: float | None = None - wall height; default from `options.Wall.height`, else 2.7 m
 - `textures`: dict | None = None - per-face textures and lighting for the 3D export (see [textures](#textures-per-face-textures-box-elements)); walls also read the extra faces `inside_left`, `inside_right`, `inside_top`, `inside_bottom` (reveals of embedded doors/windows)
 
 ### Wall
@@ -66,6 +68,7 @@ Wall with dimensions. Same as WallND, but includes a dimension arrow from the an
 - `color`: str = 'black' - color to use for drawing the wall
 - `label`: str | None = None - optional label for the element
 - `room_edge`: bool = False - if True, this wall forms the boundary of a room
+- `v_anchor`, `height`: as for WallND
 - `textures`: dict | None = None - per-face textures and lighting for the 3D export (see [textures](#textures-per-face-textures-box-elements)); walls also read the extra faces `inside_left`, `inside_right`, `inside_top`, `inside_bottom` (reveals of embedded doors/windows)
 
 ### Window
@@ -329,8 +332,8 @@ Room floor plane. Spans the full interior of the room at floor level.
 **YAML type:** `floor`
 
 **Parameters (all optional):**
-- `v_anchor`: float | None = None — override vertical anchor; default is `VertInfoFloors` = 0.0 m
-- `height`: float | None = None — override slab thickness; default is 0.02 m
+- `v_anchor`: float | None = None — override vertical anchor; default from `options.Floor.v_anchor` (see [vertical defaults](#defaults-from-the-options)), else `VertInfoFloors` = 0.0 m
+- `height`: float | None = None — override slab thickness; default from `options.Floor.height`, else 0.02 m
 - `label`: str | None = None — optional label
 - `id`: str | None = None — optional explicit ID
 - `textures`: dict | None = None — per-face textures and lighting (3D export), see [textures](#textures-per-face-textures-box-elements)
@@ -355,8 +358,8 @@ Room ceiling plane. Spans the full interior of the room at ceiling level.
 **YAML type:** `ceiling`
 
 **Parameters (all optional):**
-- `v_anchor`: float | None = None — override vertical anchor; default is `VertInfoCeilingSurface` = 2.69 m
-- `height`: float | None = None — override slab thickness; default is 0.01 m
+- `v_anchor`: float | None = None — override vertical anchor; default from `options.Ceiling.v_anchor` (see [vertical defaults](#defaults-from-the-options)), else `VertInfoCeilingSurface` = 2.69 m
+- `height`: float | None = None — override slab thickness; default from `options.Ceiling.height`, else 0.01 m
 - `label`: str | None = None — optional label
 - `id`: str | None = None — optional explicit ID
 - `textures`: dict | None = None — per-face textures and lighting (3D export), see [textures](#textures-per-face-textures-box-elements)
@@ -1552,6 +1555,7 @@ A glass greenhouse (procedural): four glass walls with a gable glass roof. In 2D
 
 ### Options
 - Per-element-type drawing options come from top-level `default_options`; a floor plan's `options` section overrides them for that floor plan only
+- The same sections set the default `v_anchor` / `height` of walls, floors and ceilings (`options.Wall`, `options.Floor`, `options.Ceiling`), see [vertical defaults](#defaults-from-the-options)
 
 ---
 
@@ -1566,6 +1570,33 @@ Every element has a `v_anchor` and a `height` attribute. They control 2D drawing
 | `v_anchor` and `height` | `wall`, `wallnd`, `window`, `door`, `floor`, `ceiling`, roofs (`gable_roof`, `hipped_roof`, `single_slope_roof`, hipped-octant parts), `half_gable_end`, `half_gable_end_glass`, `glass_panel`, `glass_slope`, `alu_frame`, `deck`, `surface`, `greenhouse`, `generic_storage`, `storage40`, `storage60`, `generic_tank` |
 | `v_anchor` only | `fish_tank`, `tv`, external `model_*` elements (their height is fixed by the model; passing `height` raises an error) |
 | `height` only | `basin`, `bathtub`, `fence`, `fence_post`, `fountain`, `hedge`, `retaining_wall`, `shrub`, `tree`, `raised_bed`, `garden_house`, `model_leafy_tree`, `model_leafy_shrub_1`, `model_window_single_any` |
+
+### Defaults from the options
+
+Walls, floors and ceilings usually share one `v_anchor` and `height` for a whole storey. Set them once, in `default_options.<Type>` for the project or in a floor plan's `options.<Type>` for that floor plan, instead of on every element:
+
+```yaml
+vars:
+  wall_height: 2.8
+
+default_options:
+  Wall:                        # `wall` and `wallnd`; `WallND` may override for those alone
+    height: wall_height
+  Ceiling:
+    v_anchor: wall_height      # slab resting on the walls
+    height: 0.25
+  Floor:
+    height: 0.05
+
+floor_plans:
+  - title: {text: Attic, font_size: 18}
+    options:
+      Wall: {height: wall_height - 0.5}
+      Ceiling: {v_anchor: wall_height - 0.5}
+    elements: ...
+```
+
+Precedence, per element and per key: the element's own `v_anchor` / `height` → the floor plan's `options.<Type>` → `default_options.<Type>` → the class default from the tables below. The values may be numbers or expressions of the project's `vars`; anything else (an unknown variable, a string) is an error naming the key, e.g. `floor_plans[1].options.Wall.height: expected a number`. The options apply to `wall`, `wallnd`, `floor` and `ceiling` only; on other types these keys are ignored like any unknown option. Example: `examples/3d_visualization/vertical_defaults_demo.yml`.
 
 ### v_anchor (Vertical Anchor)
 

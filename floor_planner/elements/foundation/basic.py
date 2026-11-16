@@ -13,7 +13,7 @@ from matplotlib.patches import Arc, Rectangle
 from ...utils import rotate_point, render_label_and_id, text_readability_rotation
 from ..element import Element, RectangularElement
 from ..symbols.info import DimensionArrow
-from ...options import get_dimensions, get_element_option
+from ...options import get_dimensions, get_element_option, get_vertical_default
 from ..vertical_levels import VertInfoLvl01, VertInfoWindows
 
 
@@ -92,9 +92,15 @@ class WallND(VertInfoLvl01, RectangularElement):
         # Room properties (set by Room class if this wall is part of a room)
         self.is_room_wall = False
 
+    # Defaults of v_anchor / height: ``options.Wall`` (covers WallND too, or
+    # ``options.WallND`` for those alone), else the class values
+    def _default_v_anchor(self) -> float:
+        """v_anchor of walls: the option ``v_anchor``, else the structural level (0.01 m)."""
+        return get_vertical_default(type(self).__name__, 'v_anchor', super()._default_v_anchor())
+
     def _default_height(self) -> float:
-        """Return default height for walls (standard room height)."""
-        return 2.7
+        """Height of walls: the option ``height``, else the standard room height (2.7 m)."""
+        return get_vertical_default(type(self).__name__, 'height', 2.7)
 
     def draw(self, ax: matplotlib.axes.Axes) -> None:
         """Draw straight wall."""
