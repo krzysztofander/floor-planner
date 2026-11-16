@@ -551,6 +551,22 @@ class SingleSlopeRoof(VertInfoRoof, SingleSlopeRoofGeometry3D, _RoofBase):
 # External corner octant elements (apex / pyramid pieces)
 # ──────────────────────────────────────────────────────────────────────────────
 
+# Label / area text of an octant: at this fraction of the depth from the anchor
+# (apex of an external, valley of an internal octant) towards the eave / ridge
+# edge, centred in the triangle's width there.  Further from the anchor than the
+# centroid (2/3), so that the texts of octants meeting at one point stay apart:
+# an external octant's text sits 1/4 of the way up from the eave, an internal
+# octant's 3/4 of the way up from the valley.
+OCTANT_LABEL_DEPTH = 0.75
+
+
+def _octant_label_point(w, x: float, z: float, left: bool) -> tuple[float, float]:
+    """Plan position of an octant's label, ``w`` mapping local (lx, lz) to the plan."""
+    lz = OCTANT_LABEL_DEPTH * z
+    lx = OCTANT_LABEL_DEPTH * x / 2            # half the triangle's width at that depth
+    return w(-lx if left else lx, lz)
+
+
 class _HippedRoofOctantBase(VertInfoRoof, HippedRoofOctantGeometry3D, _RoofBase):
     """
     Base for 1/8th pyramid octant pieces.
@@ -652,8 +668,7 @@ class _HippedRoofOctantBase(VertInfoRoof, HippedRoofOctantGeometry3D, _RoofBase)
                     color=draw_color, linewidth=self.EXTENSION_LINEWIDTH, linestyle=self.EXTENSION_LINESTYLE,
                     zorder=self.get_zorder())
 
-        centroid = ((tip[0] + mid[0] + corner[0]) / 3, (tip[1] + mid[1] + corner[1]) / 3)
-        self._draw_label_and_area(ax, centroid, self.orientation_angle)
+        self._draw_label_and_area(ax, _octant_label_point(w, x, z, self._octant_left), self.orientation_angle)
 
 
 class HippedRoofOctantLeft(_HippedRoofOctantBase):
@@ -804,8 +819,7 @@ class _HippedInternalOctantBase(VertInfoRoof, HippedInternalOctantGeometry3D, _R
                     color=draw_color, linewidth=self.EXTENSION_LINEWIDTH, linestyle=self.EXTENSION_LINESTYLE,
                     zorder=self.get_zorder())
 
-        centroid = ((tip[0] + mid[0] + corner[0]) / 3, (tip[1] + mid[1] + corner[1]) / 3)
-        self._draw_label_and_area(ax, centroid, self.orientation_angle)
+        self._draw_label_and_area(ax, _octant_label_point(w, x, z, self._octant_left), self.orientation_angle)
 
 
 class HippedInternalOctantLeft(_HippedInternalOctantBase):

@@ -49,6 +49,7 @@ class FloorPlan:
         horizontal_len = top_right_corner[0] - bottom_left_corner[0]
         vertical_len = top_right_corner[1] - bottom_left_corner[1]
         scale = scale_numerator / scale_denominator
+        self.scale = scale
         fig_width = horizontal_len * scale / METERS_PER_INCH
         fig_height = vertical_len * scale / METERS_PER_INCH
 
@@ -244,7 +245,7 @@ class FloorPlan:
         """
         x, y = anchor_point
         line_height = 0.3 * fontsize /11 # Spacing between lines
-        row_width = fontsize/4
+        row_width = fontsize/(160 * self.scale) # gives good results
         current_y = y
         font_size = fontsize
 
@@ -278,8 +279,8 @@ class FloorPlan:
             x += row_width
 
         if roof_areas:
-            # Roof rows are wider ("<footprint>m²/<slope>m² <pitch>°"): twice the room column
-            roof_row_width = 2 * row_width
+            # Roof rows are wider ("<footprint>m²/<slope>m² <pitch>°"): 1.5 the room column
+            roof_row_width = 1.5 * row_width
             roofs_by_purpose = defaultdict(list)
             for roof in self.elements:
                 if isinstance(roof, RoofBase) and roof.label:

@@ -7,8 +7,8 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import pytest
 
-from floor_planner.elements import (GableRoof, HalfGableEnd, HippedInternalOctantLeft, HippedRoof,
-                                    HippedRoofOctantLeft, HippedRoofOctantRight, RoofBase, SingleSlopeRoof)
+from floor_planner.elements import (GableRoof, HalfGableEnd, HippedInternalOctantLeft, HippedInternalOctantRight,
+                                    HippedRoof, HippedRoofOctantLeft, HippedRoofOctantRight, RoofBase, SingleSlopeRoof)
 from floor_planner.floor_plan import FloorPlan
 from floor_planner.options import set_element_options
 
@@ -99,7 +99,7 @@ def test_area_text_style_and_placement():
     labeled = GableRoof((0, 0), (10, 6), height=3.0, label='North')
     (label, _), (area, artist) = _texts(labeled)
     assert label == 'North' and area == '60.0m²/84.9m²\n45.0°'
-    assert artist.get_fontsize() == 14 and artist.get_color() == 'gray'
+    assert artist.get_fontsize() == RoofBase.AREA_FONT_SIZE and artist.get_color() == RoofBase.AREA_COLOR
     assert artist.xy == pytest.approx((5.0, 3.0)) and artist.xyann == (0.0, -13.0)     # one line below the label
     assert artist.get_verticalalignment() == 'top' and artist.get_bbox_patch().get_alpha() == 0.75
     # No label drawn: centred on the label point
@@ -121,6 +121,19 @@ def test_area_option_per_type_and_octant():
     texts = _texts(GableRoof((0, 0), (10, 6), height=3.0), HippedRoofOctantRight((0, 0), (2.5, 2.5), height=1.75),
                    SingleSlopeRoof((0, 0), (8, 6), height=2.5))
     assert [t for t, _ in texts] == ['3.1m²/3.8m²\n35.0°', '48.0m²/52.0m²\n22.6°']
+
+
+@pytest.mark.parametrize('cls, left', [(HippedRoofOctantRight, HippedRoofOctantLeft),
+                                       (HippedInternalOctantRight, HippedInternalOctantLeft)])
+def test_octant_text_sits_at_three_quarters_of_the_depth(cls, left):
+    """Away from the apex / valley where neighbouring octants meet: 3/4 of the depth, centred in the width."""
+    set_element_options({'Roof': {'area': True}})
+    ((_, artist),) = _texts(cls((1, 2), (4, 8), height=3.0))
+    assert artist.xy == pytest.approx((1 + 1.5, 2 + 6))
+    ((_, artist),) = _texts(cls((1, 2), (4, 8), height=3.0, orientation_angle=90))
+    assert artist.xy == pytest.approx((1 - 6, 2 + 1.5))
+    ((_, artist),) = _texts(left((1, 2), (4, 8), height=3.0))
+    assert artist.xy == pytest.approx((1 - 1.5, 2 + 6))
 
 
 # ── Report ────────────────────────────────────────────────────────────────────
@@ -151,10 +164,10 @@ def test_report_columns_rows_and_totals():
         'Other roof areas:', '  • Porch:', '52.00m²/56.33m² 22.6°',
         'Total slope area: 56.33 m²', 'Footprint at 22.6°: 52.00 m²',
     ]
-    # Roof columns are twice a room column (fontsize / 4 = 2.75) wide; values right-aligned at 0.9 of it
+    # Roof columns are 1.5 a room column (fontsize / 4 * * (1/160*self.scale) ) wide 
     xs = {t: x for t, x in texts}
-    assert xs['main roof areas:'] == 1 and xs['Other roof areas:'] == 6.5
-    assert xs['60.00m²/84.85m² 45.0°'] == pytest.approx(1 + 5.5 * 0.9)
+    assert xs['main roof areas:'] == 1 and xs['Other roof areas:'] == 11.312
+    assert xs['60.00m²/84.85m² 45.0°'] == pytest.approx(10.281)
 
 
 def test_report_without_totals_and_without_roofs():

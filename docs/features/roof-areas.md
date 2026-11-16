@@ -270,8 +270,11 @@ floor_plans:
 ## Decisions (review of 2026-11-16)
 
 - **Text placement with a label:** one line below the label, at the label's point. The
-  label itself does not move. Octants draw their label at the centroid of their triangle;
-  the area text follows it there.
+  label itself does not move. Octants draw their label (and so the area text) at 3/4 of
+  the depth from their anchor, centred in the triangle's width there: an external octant's
+  text sits 1/4 of the way up from the eave, an internal octant's 3/4 of the way up from the
+  valley, so the texts of the octants meeting at one apex / valley stay apart (refinement of
+  2026-11-16; the centroid put them too close together).
 - **Overhangs:** the footprint includes the extensions (it is the projection of the whole
   surface). No fourth "inside the walls" number.
 - **Unlabeled roofs:** shown on the drawing, like a room's `inner_area`; the report lists
