@@ -18,8 +18,9 @@ Each property of a face is resolved through these levels (first one that sets it
 Which face names and groups an element type accepts is set by its ``FaceSchema``
 (``FaceTexturesMixin._face_schema``); boxes use ``BOX_SCHEMA`` (the six box faces,
 the ``sides`` group and ``extras``), external door and window models ``MODEL_SCHEMA``
-(``frame`` and ``panel``, see ``floor_planner.elements.external_models``). The chain of a face lists the entries of the
-groups that contain it between the face entry and ``default``.
+(``frame`` and ``panel``, see ``floor_planner.elements.external_models``), circular elements
+(``CircularGeometry3D``) ``CIRCULAR_SCHEMA`` (``top``, ``bottom`` and ``side``). The chain of a
+face lists the entries of the groups that contain it between the face entry and ``default``.
 
 See docs/features/fine-grained-textures-for-boxes.md.
 """
@@ -83,6 +84,10 @@ BOX_SCHEMA = FaceSchema(BOX_FACES, (('sides', SIDE_FACES),), allow_extras=True)
 # External door / window models: the frame and the panel inside it (glass, wood, mesh)
 MODEL_FACES = ('frame', 'panel')
 MODEL_SCHEMA = FaceSchema(MODEL_FACES)
+
+# Circular elements (cylinders): the two caps and the round side
+CIRCULAR_FACES = ('top', 'bottom', 'side')
+CIRCULAR_SCHEMA = FaceSchema(CIRCULAR_FACES)
 
 
 class _Unset:
@@ -428,6 +433,8 @@ __all__ = [
     'BOX_FACES',
     'SIDE_FACES',
     'BOX_SCHEMA',
+    'CIRCULAR_FACES',
+    'CIRCULAR_SCHEMA',
     'UNSET',
     'FaceSchema',
     'FaceSpec',

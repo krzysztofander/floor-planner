@@ -28,6 +28,7 @@ class GenericTank(VertInfoLvl03, CircularElement):
             color: str = "#7B7060",
             label: str | None = None,
             id: str | None = None,
+            textures: dict | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -37,6 +38,7 @@ class GenericTank(VertInfoLvl03, CircularElement):
             color=color,
             label=label,
             id=id,
+            textures=textures,
         )
 
     def _default_height(self) -> float:

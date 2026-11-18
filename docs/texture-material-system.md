@@ -17,7 +17,7 @@ Procedural elements and external models use the same rule: a `.mtl` file describ
 
 All texture images live in one common folder, **`textures/`**, so any `.mtl` (procedural or model) can reference any texture by file name.
 
-Box elements and roofs can override the `.mtl` per element and per face with the YAML [`textures`](element-parameters-reference.md#textures-per-face-textures-box-elements) structure (roof faces: [Roofs](element-parameters-reference.md#roofs-per-face-textures)) (see [Per-Face Overrides](#per-face-overrides-box-elements)).
+Box elements, roofs and circular elements can override the `.mtl` per element and per face with the YAML [`textures`](element-parameters-reference.md#textures-per-face-textures-box-elements) structure (roof faces: [Roofs](element-parameters-reference.md#roofs-per-face-textures), circular faces: [Circular elements](element-parameters-reference.md#circular-elements-per-face-textures)) (see [Per-Face Overrides](#per-face-overrides-box-elements)).
 
 ## Texture Lookup
 
@@ -70,7 +70,7 @@ Without a `.mtl` the material has no texture and uses a fallback colour (`0.95` 
 
 Procedural elements that set `alpha_mode = "BLEND"` (`Window`, `Shower`, `FishTank`) always get `alphaMode: BLEND`, but their alpha stays 1.0 unless the `.mtl` has `d` — the visible transparency then comes from the PNG alpha channel. For glass use a PNG texture plus `d` (see `solid_glass_door`, `half_gable_end_glass`, `greenhouse` in `models/procedural/`).
 
-The texture is copied to `<output>/textures/<filename>` and referenced as `textures/<filename>`. Tiling is controlled per face by `scale_relative` / `scale_meters` for boxes and roofs, and by `texture_scale` for other non-box geometry, see [texture-tiling-guide.md](./texture-tiling-guide.md).
+The texture is copied to `<output>/textures/<filename>` and referenced as `textures/<filename>`. Tiling is controlled per face by `scale_relative` / `scale_meters` for boxes, roofs and circular elements, and by `texture_scale` for other non-box geometry, see [texture-tiling-guide.md](./texture-tiling-guide.md).
 
 ## Per-Face Overrides (box elements)
 

@@ -13,7 +13,7 @@ from abc import ABC, abstractmethod
 import math
 from typing import TYPE_CHECKING
 
-from .face_textures import FaceTexturesMixin
+from .face_textures import CIRCULAR_SCHEMA, FaceTexturesMixin
 from .utils import rotate_point
 
 if TYPE_CHECKING:
@@ -359,7 +359,7 @@ class VesselGeometry3D(RectangularGeometry3D):
         return vertices, indices, face_groups
 
 
-class CircularGeometry3D(Generate3DMixin):
+class CircularGeometry3D(FaceTexturesMixin, Generate3DMixin):
     """
     3D geometry generation for circular elements (lamps, circular tables, columns).
     
@@ -372,9 +372,19 @@ class CircularGeometry3D(Generate3DMixin):
         - v_anchor - Y coordinate of bottom
         - height - Y extent
         - circle_segments (optional) - number of segments for smoother/coarser circles
+
+    Faces (``face_groups``): ``top`` and ``bottom`` (the caps) and ``side``. Their looks
+    come from the element's ``textures`` structure (``CIRCULAR_SCHEMA``, see
+    ``floor_planner.face_textures``), the class default ``_default_textures`` and the
+    element type's ``.mtl`` file. The texture repeats every metre unless a scale is set.
     """
     
     CIRCLE_SEGMENTS = 16  # Default number of vertices around circle
+
+    _face_schema = CIRCULAR_SCHEMA
+    _default_textures = {'default': {'scale_meters': 1.0}}
+    # The exporter projects the caps from above and wraps the texture around the side
+    _cylindrical_faces = True
     
     def generate_vertices_and_indices(self) -> tuple[list[tuple[float, float, float]], 
                                                       list[tuple[int, int, int]], 
@@ -472,7 +482,7 @@ class CircularGeometry3D(Generate3DMixin):
             sides_tris.append(triangle_idx)
             triangle_idx += 1
         
-        face_groups['sides'] = sides_tris
+        face_groups['side'] = sides_tris
         face_groups['all'] = list(range(len(indices)))
         
         return vertices, indices, face_groups

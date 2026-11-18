@@ -429,7 +429,7 @@ class CircularElement(CircularGeometry3D, Element):
             id: str | None = None,
             v_anchor: float | None = None,
             height: float | None = None,
-            texture_scale: float | None = None
+            textures: dict | None = None
     ):
         """
         Initialize an instance.
@@ -448,8 +448,9 @@ class CircularElement(CircularGeometry3D, Element):
             optional vertical anchor point in meters; if None, uses default
         :param height:
             optional physical height in meters; if None, uses default
-        :param texture_scale:
-            optional texture tiling scale in meters; if set, texture repeats every N meters
+        :param textures:
+            optional textures and lighting of the ``top``, ``bottom`` and ``side`` faces for the
+            3D export (see ``floor_planner.face_textures``); None = class defaults and .mtl
         """
         super().__init__(
             anchor_point=anchor_point,
@@ -457,9 +458,9 @@ class CircularElement(CircularGeometry3D, Element):
             label=label,
             id=id,
             v_anchor=v_anchor,
-            height=height,
-            texture_scale=texture_scale
+            height=height
         )
+        self._init_face_textures(textures)
         self.diameter = diameter
 
     @property

@@ -258,7 +258,8 @@ class CircularVegetation(VertInfoLvl01, CircularElement):
             species: str | None = None,
             bloom_season_start: str | None = None,
             bloom_season_end: str | None = None,
-            bloom_color: str | None = None
+            bloom_color: str | None = None,
+            textures: dict | None = None
     ):
         """Initialize circular vegetation element."""
         super().__init__(
@@ -268,6 +269,7 @@ class CircularVegetation(VertInfoLvl01, CircularElement):
             color=color,
             label=label,
             id=id,
+            textures=textures,
         )
         self.veg2d = CircularVegetation2D(
             anchor_point=anchor_point,
@@ -303,7 +305,8 @@ class Tree(CircularVegetation):
             species: str | None = None,
             bloom_season_start: str | None = None,
             bloom_season_end: str | None = None,
-            bloom_color: str | None = None
+            bloom_color: str | None = None,
+            textures: dict | None = None
     ):
         """
         Initialize a Tree instance.
@@ -336,6 +339,9 @@ class Tree(CircularVegetation):
             optional bloom end date in dd.mm format
         :param bloom_color:
             optional bloom color (used during bloom season)
+        :param textures:
+            optional textures and lighting of the ``top``, ``bottom`` and ``side`` faces for the
+            3D export (see ``floor_planner.face_textures``)
         """
         resolved = resolve_species_params(
             species,
@@ -370,7 +376,8 @@ class Tree(CircularVegetation):
             species=species,
             bloom_season_start=bloom_season_start,
             bloom_season_end=bloom_season_end,
-            bloom_color=bloom_color
+            bloom_color=bloom_color,
+            textures=textures
         )
         self.trunk_diameter = trunk_diameter
 
@@ -393,7 +400,8 @@ class Shrub(CircularVegetation):
             species: str | None = None,
             bloom_season_start: str | None = None,
             bloom_season_end: str | None = None,
-            bloom_color: str | None = None
+            bloom_color: str | None = None,
+            textures: dict | None = None
     ):
         """
         Initialize a Shrub instance.
@@ -422,6 +430,9 @@ class Shrub(CircularVegetation):
             optional bloom end date in dd.mm format
         :param bloom_color:
             optional bloom color (used during bloom season)
+        :param textures:
+            optional textures and lighting of the ``top``, ``bottom`` and ``side`` faces for the
+            3D export (see ``floor_planner.face_textures``)
         """
         resolved = resolve_species_params(
             species,
@@ -450,7 +461,8 @@ class Shrub(CircularVegetation):
             species=species,
             bloom_season_start=bloom_season_start,
             bloom_season_end=bloom_season_end,
-            bloom_color=bloom_color
+            bloom_color=bloom_color,
+            textures=textures
         )
 
     def draw(self, ax: matplotlib.axes.Axes) -> None:

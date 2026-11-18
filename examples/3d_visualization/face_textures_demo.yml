@@ -1,4 +1,5 @@
-# Fine-grained textures for boxes (per-face textures, scale, lighting, opacity)
+# Fine-grained textures (per-face textures, scale, lighting, opacity) of boxes,
+# external door / window models and circular elements
 # See docs/features/fine-grained-textures-for-boxes.md and the `textures`
 # parameter in docs/element-parameters-reference.md.
 
@@ -190,3 +191,22 @@ floor_plans:
             opacity: 0.5
             diffuse: [0.9, 0.95, 1.0]
             double_sided: true      # glass seen from both sides
+
+      # Circular elements take `textures` with three faces, `top`, `bottom` and `side`:
+      # a tank with a planked side wrapped once around it and a plaster lid ...
+      - type: generic_tank
+        anchor_point: [2.6, 1.3]
+        diameter: 0.8
+        height: 1.2
+        textures:
+          default: {texture: "{plaster}", shininess: 4}
+          side:    {texture: wood/wood93.jpg, scale_relative: 1}
+
+      # ... and a post with tiles of 0.2 m on the side and a dark top
+      - type: fence_post
+        anchor_point: [1.6, 1.9]
+        diameter: 0.15
+        height: 1.0
+        textures:
+          side: {texture: plain_named/gray-brown-patio.jpg, scale_meters: 0.2}
+          top:  {texture: null, diffuse: [0.15, 0.15, 0.15]}

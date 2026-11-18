@@ -1761,6 +1761,29 @@ In general `slope_side_a` faces the plan direction `orientation_angle − 90°` 
     edges:        {texture: null, diffuse: [0.15, 0.15, 0.15]}
 ```
 
+#### Circular elements (per-face textures)
+
+The circular elements (`generic_tank`, `fence_post`, `gazebo`, `fountain`, `tree`, `shrub`) are cylinders in 3D and accept `textures` with these faces:
+
+| Face | Part of the cylinder |
+|------|----------------------|
+| `top` | the upper cap |
+| `bottom` | the lower cap |
+| `side` | the round side |
+
+`default` covers all three; there are no groups and no `extras`. Order: face → `default` → class default → `.mtl`. The class default is `{default: {scale_meters: 1.0}}` (1 m tiles), so a circular element without `textures` looks as before.
+
+The caps are textured as seen from above, over the circle's bounding square (diameter × diameter). The side is wrapped around the cylinder in one piece: U runs along the circumference, V up the side (circumference × height), with no seam. `scale_meters: m` gives one image per m metres; `scale_relative: r` repeats the image r times per axis of the face (e.g. `side: {scale_relative: 1.0}` wraps one image once around the side).
+
+```yaml
+- type: generic_tank
+  anchor_point: [2, 3]
+  textures:
+    default: {texture: surface/white-grayish-plain.jpg, shininess: 4}
+    side:    {texture: wood/wood93.jpg, scale_meters: 0.5}
+    bottom:  {texture: null, diffuse: [0.2, 0.2, 0.2]}
+```
+
 #### Vessel elements (hollow 3D shape)
 
 `bathtub`, `basin`, `toilet`, `single_sink`, `double_sink` and `rect_pool` are drawn in 2D as before, but in 3D their box has a rectangular cavity open at the top: `depth` deep (default 0.8 of the height) with walls `vessel_wall_thickness` thick (default 0.1 of min(length, thickness)). Their faces:

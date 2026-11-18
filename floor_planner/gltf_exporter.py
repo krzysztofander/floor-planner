@@ -1569,7 +1569,75 @@ class GLTFExporter:
 
         return expanded_vertices, remapped_indices, texcoords
 
-    def _generate_normals(self, vertices: list[tuple[float, float, float]], 
+    def _generate_cylinder_uvs_expanded(
+        self,
+        vertices: list[tuple[float, float, float]],
+        indices: list[tuple[int, int, int]],
+        face_groups: dict[str, list[int]],
+        resolved_faces: Dict[str, ResolvedFace],
+    ) -> tuple[list[tuple[float, float, float]], list[tuple[int, int, int]], list[tuple[float, float]]]:
+        """
+        Generate UV coordinates for the cylinder of ``CircularGeometry3D``.
+
+        Every triangle gets its own three vertices (flat shading, as before). The caps
+        (``top``, ``bottom``) are projected from above onto the circle's bounding square
+        (diameter × diameter); the ``side`` is wrapped around the cylinder: U runs along
+        the circumference, V up the side (circumference × height). Stretched /
+        ``scale_relative: r`` → 0…r, ``scale_meters: m`` → 0…size/m.
+
+        Output triangle k is triangle k of the input, so ``face_groups`` stay valid.
+
+        Args:
+            vertices: Cylinder vertices: ``n`` bottom ring, ``n`` top ring, bottom and top centre
+            indices: Triangle indices
+            face_groups: Face name -> triangle indices (``top``, ``bottom``, ``side``)
+            resolved_faces: Resolved look per face (and ``default``)
+
+        Returns:
+            (expanded_vertices, remapped_indices, texcoords)
+        """
+        segments = (len(vertices) - 2) // 2
+        center_x, y_bottom, center_z = vertices[2 * segments]
+        radius = float(np.hypot(vertices[0][0] - center_x, vertices[0][2] - center_z))
+        diameter = 2 * radius
+        height = vertices[segments][1] - y_bottom
+        circumference = 2 * np.pi * radius
+
+        face_of_triangle = {}
+        for name in ('top', 'bottom', 'side'):
+            for tri in face_groups.get(name, ()):
+                face_of_triangle[tri] = name
+
+        def ratio(value: float, size: float) -> float:
+            return value / size if size > 1e-9 else 0.0
+
+        expanded_vertices: list[tuple[float, float, float]] = []
+        remapped_indices: list[tuple[int, int, int]] = []
+        texcoords: list[tuple[float, float]] = []
+
+        for tri_idx, tri in enumerate(indices):
+            name = face_of_triangle.get(tri_idx, 'side')
+            resolved = resolved_faces.get(name, resolved_faces['default'])
+            if name == 'side':
+                u_max, v_max = uv_repeats(resolved, circumference, height)
+                columns = [i % segments for i in tri]
+                # The last segment closes the circle: its column 0 is the end of the texture
+                if 0 in columns and segments - 1 in columns:
+                    columns = [segments if c == 0 else c for c in columns]
+                uvs = [(c / segments * u_max, (i // segments) * v_max) for c, i in zip(columns, tri)]
+            else:
+                u_max, v_max = uv_repeats(resolved, diameter, diameter)
+                uvs = [(ratio(vertices[i][0] - center_x + radius, diameter) * u_max,
+                        ratio(vertices[i][2] - center_z + radius, diameter) * v_max) for i in tri]
+
+            base = len(expanded_vertices)
+            expanded_vertices.extend(vertices[i] for i in tri)
+            remapped_indices.append((base, base + 1, base + 2))
+            texcoords.extend(uvs)
+
+        return expanded_vertices, remapped_indices, texcoords
+
+    def _generate_normals(self, vertices: list[tuple[float, float, float]],
                          indices: list[tuple[int, int, int]],
                          triangle_indices_to_process: list[int] = None) -> list[tuple[float, float, float]]:
         """
@@ -1879,11 +1947,13 @@ class GLTFExporter:
         is_planar = getattr(element, '_planar_faces', False)
         # Roofs: textures upright on every face, faces named by the roof type's schema
         is_roof = getattr(element, '_downhill_uvs', False)
-        
+        # Circular elements: caps projected from above, texture wrapped around the side
+        is_cylinder = getattr(element, '_cylindrical_faces', False)
+
         # Per-face looks (textures structure → class default → MTL) for boxes, planar-face meshes,
-        # walls with openings and roofs; other geometry uses one material for the whole element
+        # walls with openings, roofs and cylinders; other geometry uses one material for the whole element
         resolved_faces = None
-        if (is_simple_box or is_planar or has_openings or is_roof) and hasattr(element, 'get_face_textures'):
+        if (is_simple_box or is_planar or has_openings or is_roof or is_cylinder) and hasattr(element, 'get_face_textures'):
             schema_faces = getattr(element, '_face_schema', BOX_SCHEMA).faces
             face_names = [name for name in schema_faces if name in face_groups]
             face_names += [name for name in getattr(element, '_extra_faces', ()) if name in face_groups]
@@ -1899,6 +1969,10 @@ class GLTFExporter:
             expanded_vertices = vertices
             remapped_indices = indices
             texcoords = self._generate_planar_face_uvs(element, vertices, indices, face_groups, resolved_faces)
+        elif is_cylinder:
+            expanded_vertices, remapped_indices, texcoords = self._generate_cylinder_uvs_expanded(
+                vertices, indices, face_groups, resolved_faces
+            )
         else:
             # Complex geometry
             if has_openings and isinstance(element, WallND):
@@ -2158,7 +2232,7 @@ class GLTFExporter:
         """
         Get or create the material of a procedural element as a whole.
 
-        Used for geometry without per-face materials (roofs, circular elements, ...):
+        Used for geometry without per-face materials:
         the material comes from the element type's MTL file
         (models/procedural/<type>/<type>.mtl) and its map_Kd texture.
 

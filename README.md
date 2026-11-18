@@ -193,7 +193,7 @@ This fork includes 3D export capabilities to generate glTF 2.0 scenes with textu
 - **Animations** - doors can be exported with opening animations
 - **Phong material properties** - Ka (ambient), Kd (diffuse), Ks (specular), Ns (shininess) for realistic materials
 - **Texture support** - PNG (with alpha channel) and JPG textures with automatic fallback
-- **Per-face textures** - Texture, tiling (`scale_relative` / `scale_meters`), lighting and opacity per face of box elements with the `textures` parameter
+- **Per-face textures** - Texture, tiling (`scale_relative` / `scale_meters`), lighting and opacity per face of box elements, roofs and circular elements (`top`, `bottom`, `side`) with the `textures` parameter
 - **Wall opening detection** - Doors and windows automatically create cutouts in walls for realistic visualization
 - **Multi-texture elements** - Different textures for different faces (e.g., door vs door frame)
 

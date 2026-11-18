@@ -225,6 +225,7 @@ class FencePost(VertInfoLvl01, CircularElement):
             color: str = 'green',
             label: str | None = None,
             id: str | None = None,
+            textures: dict | None = None,
     ):
         """
         Initialize a FencePost instance.
@@ -241,6 +242,9 @@ class FencePost(VertInfoLvl01, CircularElement):
             optional label for the post
         :param id:
             optional explicit ID; if None, generated from class name and label
+        :param textures:
+            optional textures and lighting of the ``top``, ``bottom`` and ``side`` faces for the
+            3D export (see ``floor_planner.face_textures``)
         """
         super().__init__(
             anchor_point=anchor_point,
@@ -249,6 +253,7 @@ class FencePost(VertInfoLvl01, CircularElement):
             label=label,
             id=id,
             height=height,
+            textures=textures,
         )
 
     def _default_height(self) -> float:
