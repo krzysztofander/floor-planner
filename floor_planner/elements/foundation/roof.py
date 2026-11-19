@@ -879,8 +879,8 @@ class _HalfGableEndBase(VertInfoRoof, HalfGableEndGeometry3D, RectangularElement
     default_layer = 'roof'
 
     # 2D outline style
-    EDGE_LINEWIDTH = 1.0
-    EDGE_LINESTYLE = '--'
+    EDGE_LINEWIDTH = 1.5
+    EDGE_LINESTYLE = (0, (5, 5))        # more spread dashes
 
     def __init__(
             self,
