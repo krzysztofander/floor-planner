@@ -56,6 +56,17 @@ def test_closed_prism_with_outward_normals(angle):
     assert sorted(t for tris in face_groups.values() for t in tris) == list(range(len(indices)))
 
 
+@pytest.mark.parametrize('angle', [0, 90, 180, 270])
+@pytest.mark.parametrize('length, thickness', [(-3.0, 0.2), (3.0, -0.2), (-3.0, -0.2)])
+def test_negative_dimensions_keep_outward_normals(angle, length, thickness):
+    """A negative length / thickness (e.g. from a YAML expression) mirrors the
+    prism but must not turn it inside out (inward faces get culled in 3D)."""
+    element = _make(orientation_angle=angle, length=length, thickness=thickness)
+    vertices, indices, _ = element.generate_vertices_and_indices()
+    expected = 0.5 * abs(length) * element.height * abs(thickness)
+    assert _signed_volume(vertices, indices) == pytest.approx(expected, rel=1e-6)
+
+
 def test_profile_rises_from_anchor_to_ridge():
     element = _make()
     y0 = element.v_anchor

@@ -1057,16 +1057,23 @@ class HalfGableEndGeometry3D(RectangularGeometry3D):
         indices = []
         face_groups = {}
 
-        def add_face(name: str, corners: list[tuple[float, float, float]],
-                     normal: tuple[float, float, float]) -> None:
-            """Add a convex planar polygon (local corners in order) facing ``normal`` (local)."""
+        # Centroid of the prism (local).  Faces are oriented away from it, so the
+        # mesh stays outward-facing for any sign of length / thickness / height
+        # (e.g. a negative ``length`` computed from YAML expressions).
+        centroid = (2 * x1 / 3, y0 + (y1 - y0) / 3, z1 / 2)
+
+        def add_face(name: str, corners: list[tuple[float, float, float]]) -> None:
+            """Add a convex planar polygon (local corners in order) facing away from the prism centroid."""
             (ax_, ay, az), (bx, by, bz), (cx, cy, cz) = corners[:3]
             e1 = (bx - ax_, by - ay, bz - az)
             e2 = (cx - ax_, cy - ay, cz - az)
             cross = (e1[1] * e2[2] - e1[2] * e2[1],
                      e1[2] * e2[0] - e1[0] * e2[2],
                      e1[0] * e2[1] - e1[1] * e2[0])
-            if sum(c * n for c, n in zip(cross, normal)) < 0:
+            n = len(corners)
+            face_center = tuple(sum(c[i] for c in corners) / n for i in range(3))
+            outward = tuple(f - c for f, c in zip(face_center, centroid))
+            if sum(c * o for c, o in zip(cross, outward)) < 0:
                 corners = corners[::-1]
             # Rotation around the vertical axis keeps the winding, so orient in the local frame
             rotated = self._rotate_corners([(x, z) for x, _, z in corners], self.anchor_point,
@@ -1077,13 +1084,11 @@ class HalfGableEndGeometry3D(RectangularGeometry3D):
                 face_groups.setdefault(name, []).append(len(indices))
                 indices.append((base, base + k, base + k + 1))
 
-        add_face('front', [(0, y0, 0), (x1, y0, 0), (x1, y1, 0)], (0, 0, -1))
-        add_face('back', [(0, y0, z1), (x1, y0, z1), (x1, y1, z1)], (0, 0, 1))
-        add_face('right', [(x1, y0, 0), (x1, y0, z1), (x1, y1, z1), (x1, y1, 0)], (1, 0, 0))
-        add_face('bottom', [(0, y0, 0), (x1, y0, 0), (x1, y0, z1), (0, y0, z1)], (0, -1, 0))
-        # Slope normal points up and back towards the anchor: (-height, length) in the x-y plane
-        add_face('top', [(0, y0, 0), (x1, y1, 0), (x1, y1, z1), (0, y0, z1)],
-                 (-self.height, self.length, 0))
+        add_face('front', [(0, y0, 0), (x1, y0, 0), (x1, y1, 0)])
+        add_face('back', [(0, y0, z1), (x1, y0, z1), (x1, y1, z1)])
+        add_face('right', [(x1, y0, 0), (x1, y0, z1), (x1, y1, z1), (x1, y1, 0)])
+        add_face('bottom', [(0, y0, 0), (x1, y0, 0), (x1, y0, z1), (0, y0, z1)])
+        add_face('top', [(0, y0, 0), (x1, y1, 0), (x1, y1, z1), (0, y0, z1)])
 
         return vertices, indices, face_groups
 
