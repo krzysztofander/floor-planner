@@ -23,7 +23,7 @@ from .furniture import *
 from .element import ElementBase, Element, RectangularElement, SurfaceElement, CircularElement, VesselElement
 from .external_models import ExternalModelElement
 
-from .symbols.info import DimensionArrow, TextBox
+from .symbols.info import DimensionArrow, PointingArrow, TextBox
 from .lightning.lighting import CeilingLamp, LEDStrip, WallLamp, Switch
 from .symbols.multipurpose import Line, Polygon
 from .foundation.room import Room

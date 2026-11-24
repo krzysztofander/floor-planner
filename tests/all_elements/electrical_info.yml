@@ -4,7 +4,7 @@
 - type: text_box
   anchor_point: [17.5, 17.0]
   lines:
-    - "ELECTRICAL & INFO  (power_outlet variants · electrical_cable · dimension_arrow · line styles · circle · polygon · text_box)"
+    - "ELECTRICAL & INFO  (power_outlet variants · electrical_cable · dimension_arrow · pointing_arrow · line styles · circle · polygon · text_box)"
   transparency: 0.0
 
 # Power outlet – standard
@@ -93,3 +93,11 @@
   lines:
     - "text_box"
     - "(multiline)"
+
+# Pointing arrow
+- type: pointing_arrow
+  anchor_point: [29.5, 15.3]
+  length: 1.2
+  orientation_angle: 30
+  descr_length: 1.2
+  text: "pointing_arrow"

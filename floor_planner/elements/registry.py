@@ -13,7 +13,7 @@ from .foundation.door import Door
 from .symbols.electricity import ElectricalCable, PowerOutlet, GroundCable
 from .element import ElementBase
 
-from .symbols.info import DimensionArrow, TextBox
+from .symbols.info import DimensionArrow, PointingArrow, TextBox
 from .lightning.lighting import CeilingLamp, LEDStrip, Switch, WallLamp
 from .symbols.multipurpose import Line, Polygon, Circle
 from .foundation.room import Room
@@ -40,6 +40,7 @@ def create_elements_registry() -> dict[str, type['ElementBase']]:
     registry = {
         'ceiling_lamp': CeilingLamp,
         'dimension_arrow': DimensionArrow,
+        'pointing_arrow': PointingArrow,
         'door': Door,
         'model_balcony_door': BalconyDoor,
         'model_window_door': WindowDoor,

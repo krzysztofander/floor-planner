@@ -235,6 +235,34 @@ Dimension arrow.
 - `color`: str = 'black' - color to use for drawing the arrow and its annotation
 - `label`: str | None = None - optional label for the element
 
+### PointingArrow
+Arrow pointing at a spot of the floor plan, with a text description. A single tip points at `anchor_point`; after `length` (the break point) the line continues as a description line at `description_line_angle`, joined with a round joint. `text` is centered on the description line, rotated with it and placed on top of it; for lines heading left (angles in (90°, 270°]) the text is turned by 180° so it is never upside down. Not exported to 3D, and not affected by `embedded_dimensions`.
+
+**YAML type:** `pointing_arrow`
+
+**Parameters:**
+- `anchor_point`: tuple[float, float] - coordinates (in meters) of the pointed spot (the arrow tip)
+- `length`: float - length of the arrow from its tip to the break point (in meters); a negative value points it the opposite way
+- `text`: str - description text, centered on top of the description line
+- `orientation_angle`: float = 0 - angle (in degrees) between X-axis and the direction from the tip to the break point, counterclockwise
+- `description_line_angle`: float = 0 - angle (in degrees) between X-axis and the description line, counterclockwise from the break point; 0 = horizontal, going right, 180 = horizontal, going left
+- `descr_length`: float = min(0.5, |length| / 4) - length of the description line (in meters)
+- `width`: float = 0.01 - width of lines (in meters before scaling)
+- `tip_length`: float = 0.1 - length of the arrow tip (in meters before scaling)
+- `font_size`: int = 10 - font size
+- `color`: str = 'black' - color to use for drawing the arrow and its text
+- `label`: str | None = None - optional label for the element
+
+```yaml
+- type: pointing_arrow
+  anchor_point: [3.2, 1.5]
+  length: 1.0
+  orientation_angle: 45
+  description_line_angle: 0   # default: horizontal
+  descr_length: 0.8
+  text: "gas meter"
+```
+
 ### TextBox
 Text box.
 

@@ -31,19 +31,19 @@ def is_3d_eligible(element: 'Element') -> bool:
         True if element should be exported to 3D, False otherwise
         
     Excludes:
-        - Info elements (DimensionArrow, TextBox) - non-physical annotations
+        - Info elements (DimensionArrow, PointingArrow, TextBox) - non-physical annotations
         - Room containers - just coordinate systems, children are generated
         - Elements with height = 0.0
         - Elements with color = 'invisible'
         - Elements with zero dimensions (length, thickness, diameter)
     """
-    from .elements.symbols.info import DimensionArrow, TextBox
+    from .elements.symbols.info import DimensionArrow, PointingArrow, TextBox
     from .floor_plan import Room
 
     if element.isList():
         return any(is_3d_eligible(sub_element) for sub_element in element.getList())
 
-    if isinstance(element, (DimensionArrow, TextBox, Room)):
+    if isinstance(element, (DimensionArrow, PointingArrow, TextBox, Room)):
         return False
     
     if element.height == 0.0:
