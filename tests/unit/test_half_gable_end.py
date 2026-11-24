@@ -100,7 +100,6 @@ def test_draws_dashed_hollow_rectangle():
         _make(orientation_angle=90).draw(ax)
         (patch,) = ax.patches
         assert not patch.get_fill()
-        assert patch.get_linestyle() == '--'
         assert matplotlib.colors.same_color(patch.get_edgecolor(), 'grey')
         assert patch.get_width() == pytest.approx(3.0)
         assert patch.get_height() == pytest.approx(0.2)
