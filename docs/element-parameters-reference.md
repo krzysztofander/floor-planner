@@ -243,7 +243,7 @@ Arrow pointing at a spot of the floor plan, with a text description. A single ti
 **Parameters:**
 - `anchor_point`: tuple[float, float] - coordinates (in meters) of the pointed spot (the arrow tip)
 - `length`: float - length of the arrow from its tip to the break point (in meters); a negative value points it the opposite way
-- `text`: str - description text, centered on top of the description line
+- `text`: str - description text, centered on top of the description line; accepts `{var}` references with an optional format, e.g. `text: "gas meter ({meter_no})"` or `text: "{area:.2f} m²"`
 - `orientation_angle`: float = 0 - angle (in degrees) between X-axis and the direction from the tip to the break point, counterclockwise
 - `description_line_angle`: float = 0 - angle (in degrees) between X-axis and the description line, counterclockwise from the break point; 0 = horizontal, going right, 180 = horizontal, going left
 - `descr_length`: float = min(0.5, |length| / 4) - length of the description line (in meters)
@@ -1567,8 +1567,9 @@ A glass greenhouse (procedural): four glass walls with a gable glass roof. In 2D
 
 ### Variables and Expressions
 - Top-level `vars:` (legacy name: `constants:`) define variables; `group`/`room` containers may define their own `vars` that override global ones
-- Numeric parameters (`anchor_point`, `length`, `thickness`, `width`, `size`, `height`, `v_anchor`, `diameter`, `radius`, `orientation_angle`, `doorway_width`, `door_width`, `overall_thickness`, `first_point`, `second_point`, `extension`, `extension_a`, `extension_b`, `roof_thickness`) accept a variable name or an arithmetic expression, e.g. `length: room_w - 2 * wall_t`
-- String parameters (`color`, `label`, `species`, `trunk_color`, `bloom_color`, `bloom_season_start`, `bloom_season_end`, `material`) accept `{var}` references, e.g. `color: {wall_clr}` or `label: "shrub ({gat_1})"`; an unknown variable raises an error
+- Numeric parameters (`anchor_point`, `length`, `thickness`, `width`, `size`, `height`, `v_anchor`, `diameter`, `radius`, `orientation_angle`, `doorway_width`, `door_width`, `overall_thickness`, `first_point`, `second_point`, `extension`, `extension_a`, `extension_b`, `roof_thickness`, `inner_height`, `descr_length`, `description_line_angle`) accept a variable name or an arithmetic expression, e.g. `length: room_w - 2 * wall_t`
+- String parameters (`color`, `label`, `species`, `trunk_color`, `bloom_color`, `bloom_season_start`, `bloom_season_end`, `material`, `text`) accept `{var}` references, e.g. `color: {wall_clr}` or `label: "shrub ({gat_1})"`; an unknown variable raises an error
+- A reference may add a Python format spec after a colon, e.g. `text: "area {area:.2f} m²"` (2 decimals), `{n:03d}` (zero-padded), `{x:.0f}`; unquoted `text: {area:.1f}` works too. A spec that does not fit the value (e.g. `.2f` on a text variable) raises an error naming the variable
 - String variables are not substituted inside arithmetic expressions
 - Inside `textures`, numeric keys (`scale_relative`, `scale_meters`, `shininess`, `opacity`, colour components) accept variables and expressions, and `texture` accepts `{var}` references
 

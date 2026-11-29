@@ -7,8 +7,24 @@ import re
 
 from .constants import MAX_REPEAT_COUNT
 
-# Matches {variable_name} references used inside string parameter values.
-_BRACE_REF_RE = re.compile(r'\{(\w+)\}')
+# Matches {variable_name} and {variable_name:format_spec} references used inside
+# string parameter values; format_spec is Python's, e.g. {area:.2f}
+_BRACE_REF_RE = re.compile(r'\{(\w+)(?::([^{}]*))?\}')
+
+
+def _format_var(var_name: str, spec: str | None, vars_dict: dict, where: str) -> str:
+    """Value of ``var_name`` as text, formatted with the Python format ``spec`` if given."""
+    if var_name not in vars_dict:
+        raise ValueError(f"Unknown variable '{var_name}' in string value '{where}'")
+    value = vars_dict[var_name]
+    if not spec:
+        return str(value)
+    try:
+        return format(value, spec)
+    except (ValueError, TypeError) as e:
+        raise ValueError(
+            f"Cannot format variable '{var_name}' = {value!r} with '{spec}' in string value '{where}': {e}"
+        ) from None
 
 def validate_constants(constants_dict: dict, scope_name: str = "global") -> None:
     """
@@ -149,6 +165,11 @@ def resolve_string_param(value, vars_dict: dict) -> str:
 
         label: "shrub ({gat_1}) h={height}"
 
+    A reference may carry a Python format spec after a colon, e.g. to set the
+    number of decimals::
+
+        text: "area {area:.2f} m2"   # area = 12.3456 → "area 12.35 m2"
+
     Values without any ``{…}`` references are returned unchanged.
 
     YAML vars example::
@@ -172,16 +193,14 @@ def resolve_string_param(value, vars_dict: dict) -> str:
     :raises ValueError:
         if a referenced variable name is not found in *vars_dict*
     """
-    # YAML interprets bare {var_name} as a flow mapping → dict {var_name: None}
+    # YAML interprets bare {var_name} as a flow mapping → dict {var_name: None};
+    # bare {var_name:.2f} likewise → dict {'var_name:.2f': None}
     if isinstance(value, dict) and len(value) == 1:
-        (var_name, var_val) = next(iter(value.items()))
-        if var_val is None:
-            # Written as {var_name} in YAML without quoting
-            if var_name not in vars_dict:
-                raise ValueError(
-                    f"Unknown variable '{var_name}' in string reference '{{{{var_name}}}}'"
-                )
-            return str(vars_dict[var_name])
+        (key, var_val) = next(iter(value.items()))
+        if var_val is None and isinstance(key, str):
+            ref = re.fullmatch(r'(\w+)(?::(.*))?', key)
+            if ref:
+                return _format_var(ref.group(1), ref.group(2), vars_dict, '{' + key + '}')
 
     if not isinstance(value, str):
         return value
@@ -189,26 +208,13 @@ def resolve_string_param(value, vars_dict: dict) -> str:
     if not _BRACE_REF_RE.search(value):
         return value        # nothing to substitute
 
-    # Pure single reference: "{var_name}" → return raw variable value
-    full_match = re.fullmatch(r'\s*\{(\w+)\}\s*', value)
+    # Pure single reference: "{var_name}" → the variable value alone (surrounding spaces dropped)
+    full_match = re.fullmatch(r'\s*' + _BRACE_REF_RE.pattern + r'\s*', value)
     if full_match:
-        var_name = full_match.group(1)
-        if var_name not in vars_dict:
-            raise ValueError(
-                f"Unknown variable '{var_name}' in string reference '{value}'"
-            )
-        return str(vars_dict[var_name])
+        return _format_var(full_match.group(1), full_match.group(2), vars_dict, value)
 
     # Partial / multiple references: substitute each {var_name} in place
-    def _replace(m: re.Match) -> str:
-        var_name = m.group(1)
-        if var_name not in vars_dict:
-            raise ValueError(
-                f"Unknown variable '{var_name}' in string value '{value}'"
-            )
-        return str(vars_dict[var_name])
-
-    return _BRACE_REF_RE.sub(_replace, value)
+    return _BRACE_REF_RE.sub(lambda m: _format_var(m.group(1), m.group(2), vars_dict, value), value)
 
 
 def resolve_element_params(params: dict, global_vars: dict, room_vars: dict = None) -> dict:
@@ -260,6 +266,8 @@ def resolve_element_params(params: dict, global_vars: dict, room_vars: dict = No
         'extension_b',
         'roof_thickness',
         'inner_height',
+        'descr_length',
+        'description_line_angle',
     ]
 
     for field in fields_to_resolve:
@@ -276,6 +284,7 @@ def resolve_element_params(params: dict, global_vars: dict, room_vars: dict = No
         'bloom_season_end',
         'label',
         'material',
+        'text',
     ]
 
     for field in string_fields:

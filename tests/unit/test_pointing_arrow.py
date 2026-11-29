@@ -11,6 +11,7 @@ import pytest
 from floor_planner.elements import create_elements_registry
 from floor_planner.elements.symbols.info import PointingArrow
 from floor_planner.geometry_3d import is_3d_eligible
+from floor_planner.variables import resolve_element_params
 
 
 def test_registered():
@@ -56,3 +57,36 @@ def test_draw(line_angle, text_rotation):
 
 def test_not_exported_to_3d():
     assert not is_3d_eligible(PointingArrow(anchor_point=(0, 0), length=1, text='x'))
+
+
+def test_variables_resolved():
+    """`text` takes {var} references; the description line parameters take expressions."""
+    params = {'type': 'pointing_arrow', 'anchor_point': [0, 0], 'length': 'arrow_l', 'text': 'meter {meter_no}, {floor}',
+              'descr_length': 'arrow_l / 2', 'description_line_angle': 'line_a + 90'}
+    resolved = resolve_element_params(params, {'arrow_l': 2, 'meter_no': 'A-12', 'line_a': 90}, {'floor': 'parter'})
+    assert resolved['text'] == 'meter A-12, parter'
+    assert resolved['descr_length'] == pytest.approx(1)
+    assert resolved['description_line_angle'] == pytest.approx(180)
+
+
+def test_unknown_variable_in_text():
+    with pytest.raises(ValueError, match="Unknown variable 'nope'"):
+        resolve_element_params({'type': 'pointing_arrow', 'text': 'x {nope}'}, {})
+
+
+@pytest.mark.parametrize('text, expected', [
+    ('area {area:.2f} m2', 'area 12.35 m2'),
+    ('{area:.1f}', '12.3'),
+    ({'area:.0f': None}, '12'),                 # unquoted YAML: text: {area:.0f}
+    ('{n:03d} / {name:>6}', '007 /   pump'),
+    ('{area}', '12.3456'),
+])
+def test_text_format_spec(text, expected):
+    """{var:spec} formats the variable with a Python format spec."""
+    resolved = resolve_element_params({'text': text}, {'area': 12.3456, 'n': 7, 'name': 'pump'})
+    assert resolved['text'] == expected
+
+
+def test_text_format_spec_error():
+    with pytest.raises(ValueError, match=r"Cannot format variable 'name' = 'pump' with '\.2f'"):
+        resolve_element_params({'text': '{name:.2f}'}, {'name': 'pump'})
