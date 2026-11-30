@@ -37,7 +37,7 @@ class BalconyDoor(VertInfoDoor, ExternalModelElement):
         to_the_right     – door swings to the right when False (default)
         hinges_point     – relative hinge position along thickness (0–1)
         opening_outside  – door opens outward when True
-        door_type        – 'hinged' (default) or 'sliding'
+        door_type        – 'hinged' (default), 'sliding' or 'garage'
         color            – 2-D drawing colour (default 'black')
         label            – optional text label
         id               – optional explicit ID

@@ -90,7 +90,7 @@ Window in a wall.
 ## Doors
 
 ### Door
-Single door, either hinged (swinging) or sliding.
+Single door: hinged (swinging), sliding or garage (up-and-over).
 
 **YAML type:** `door`
 
@@ -100,12 +100,12 @@ Single door, either hinged (swinging) or sliding.
 - `door_width`: float - width of the door itself (in meters)
 - `thickness`: float - thickness of the door (in meters)
 - `orientation_angle`: float = 0 - angle (in degrees) that specifies orientation of the doorway
-- `to_the_right`: bool = False - binary indicator whether the door opens to the right if someone looks at it from the hinges point along the doorway; for `door_type: sliding` it sets the slide direction (True = towards +X of the doorway, False = towards -X)
+- `to_the_right`: bool = False - binary indicator whether the door opens to the right if someone looks at it from the hinges point along the doorway; for `door_type: sliding` it sets the slide direction (True = towards +X of the doorway, False = towards -X); ignored by `door_type: garage`
 - `color`: str = 'black' - color to use for drawing the door
-- `hinges_point`: float = 0.95 - relative position of the hinges across the door thickness (0.0 = start, 1.0 = end, 0.5 = middle); for a sliding door it sets the depth of the panel within the thickness
+- `hinges_point`: float = 0.95 - relative position of the hinges across the door thickness (0.0 = start, 1.0 = end, 0.5 = middle); for a sliding or garage door it sets the depth of the panel within the thickness
 - `opening_outside`: bool = False - if True, door opens outward (hinge/panel depth becomes `1 - hinges_point`); if False, door opens inward
 - `label`: str | None = None - optional label for the element
-- `door_type`: str = 'hinged' - `'hinged'` (swinging door with opening arc; 3D rotation animation) or `'sliding'` (2D: closed panel, dashed open position and slide-direction arrow; 3D slide animation by `door_width`); any other value raises `ValueError`
+- `door_type`: str = 'hinged' - `'hinged'` (swinging door with opening arc; 3D rotation animation) or `'sliding'` (2D: closed panel, dashed open position and slide-direction arrow; 3D slide animation by `door_width`) or `'garage'` (2D: drawn like a window – a hollow rectangle across the opening; 3D: the panel shrinks upwards towards its fixed top edge, translating up by `height × 0.9` while scaling its height to 10 %, which looks like a folding garage door); wall openings are cut the same way for every type; any other value raises `ValueError`
 - `wing_thickness`: float | None = None - thickness of the door wing (panel) in meters, used only in 3D; must be greater than 0 and not greater than `thickness`. The wing sits at depth `(thickness - wing_thickness) × hinges depth` inside the doorway and swings around its own face. If not set, the wing fills the whole `thickness`
 
 ---
@@ -1328,7 +1328,7 @@ Drawn in 2D like a [Door](#door). In 3D it uses a fixed 0.9 × 2.1 m model (fram
 - `color`: str = 'black' - 2D drawing color
 - `hinges_point`: float = 0.95 - relative hinge depth along the thickness (0-1)
 - `opening_outside`: bool = False - door opens outward
-- `door_type`: str = 'hinged' - `'hinged'` or `'sliding'` (2D drawing)
+- `door_type`: str = 'hinged' - `'hinged'`, `'sliding'` or `'garage'` (2D drawing and 3D animation; `'garage'` assumes the 2.1 m model height)
 - `textures`: dict | None = None - look of the model's `frame` and `panel` (the glass, or the wood panel of the solid doors; for the balcony doors both the wood and the glass), see [textures of external models](#textures-external-models-frame-and-panel)
 
 ### Door variants

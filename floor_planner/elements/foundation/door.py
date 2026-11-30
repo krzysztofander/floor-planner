@@ -11,7 +11,7 @@ import matplotlib.axes
 from matplotlib.patches import Arc, Rectangle
 
 from ...constants import RIGHT_ANGLE_IN_DEGREES
-from ...utils import rotate_point, render_label_and_id
+from ...utils import rotate_point, render_label_and_id, text_readability_rotation
 from ..element import RectangularElement
 from ..symbols.info import DimensionArrow
 from ...options import get_element_option
@@ -439,11 +439,8 @@ class SlidingDoor2D:
             label_prefix='   ---', id_prefix='   ---',
         )
 
-    def draw2D(self, draw_color, z_order, ax: matplotlib.axes.Axes) -> None:
-        """Draw the sliding door in 2D floor-plan style."""
-        if draw_color is None:
-            return
-
+    def _draw_frame_and_gap(self, draw_color, z_order, ax: matplotlib.axes.Axes) -> None:
+        """Draw both frame bars and the white gap (hole in the wall) between them."""
         angle_rad = math.radians(self.orientation_angle)
 
         # ── Left frame bar ────────────────────────────────────────────────────
@@ -481,6 +478,14 @@ class SlidingDoor2D:
         )
         frame_right.set_zorder(z_order)
         ax.add_patch(frame_right)
+
+    def draw2D(self, draw_color, z_order, ax: matplotlib.axes.Axes) -> None:
+        """Draw the sliding door in 2D floor-plan style."""
+        if draw_color is None:
+            return
+
+        angle_rad = math.radians(self.orientation_angle)
+        self._draw_frame_and_gap(draw_color, z_order, ax)
 
         # ── Door panel – CLOSED position (solid thin rectangle along wall) ────
         panel_y = (self.thickness * self.hinges_depth
@@ -530,6 +535,61 @@ class SlidingDoor2D:
             arrowprops=dict(arrowstyle='->', color=draw_color, lw=1.0),
             zorder=z_order,
         )
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Garage door helpers
+# ──────────────────────────────────────────────────────────────────────────────
+
+class GarageDoor2D(SlidingDoor2D):
+    """
+    2-D floor-plan representation of a garage (up-and-over) door.
+
+    In plan view it is drawn like a window – a hollow rectangle:
+      • Two solid frame bars on either side of the opening (same as the other doors).
+      • A white gap clearing the wall at the opening.
+      • Two thin lines along both faces of the wall across the opening
+        (same proportions as ``Window``: each line is 1/10 of the thickness).
+
+    ``to_the_right`` and ``hinges_point`` do not change the drawing; the latter
+    still sets the depth of the panel within the wall in 3D.
+    """
+
+    def getTextRotation(self) -> float:
+        return text_readability_rotation(self.orientation_angle)
+
+    def render_door_label_and_id(
+            self, parent, element_type, ax: matplotlib.axes.Axes
+    ) -> None:
+        label_pt = rotate_point(
+            anchor_point=self.anchor_point,
+            offset_x=self.frame_width_left + self.door_width / 2,
+            offset_y=self.thickness / 2,
+            angle_rad=math.radians(self.orientation_angle),
+        )
+        render_label_and_id(
+            ax, parent, element_type, label_pt,
+            self.getTextRotation(), centered=True,
+        )
+
+    def draw2D(self, draw_color, z_order, ax: matplotlib.axes.Axes) -> None:
+        """Draw the garage door in 2D floor-plan style (like a window)."""
+        if draw_color is None:
+            return
+
+        angle_rad = math.radians(self.orientation_angle)
+        self._draw_frame_and_gap(draw_color, z_order, ax)
+
+        line_thickness = self.thickness / 10
+        for line_y in (0, self.thickness - line_thickness):
+            line = Rectangle(
+                rotate_point(self.anchor_point, self.frame_width_left, line_y, angle_rad),
+                self.door_width, line_thickness,
+                angle=self.orientation_angle,
+                facecolor=draw_color,
+            )
+            line.set_zorder(z_order)
+            ax.add_patch(line)
 
 
 class SlidingDoor3D:
@@ -627,6 +687,41 @@ class SlidingDoor3D:
         self.post_rotation    = [0, 0, 0]
         self.post_scale       = [1, 1, 1]
 
+
+class GarageDoor3D(SlidingDoor3D):
+    """
+    Helper that computes the 3-D "shrink upwards" animation of a garage door.
+
+    The panel sits in the wall exactly like a sliding door (same pre/post TRS,
+    same ``hinges_depth`` meaning).  Instead of sliding sideways it shrinks
+    towards its top edge, giving the illusion of a folding / sectional door:
+
+        translation = [0, H × (1 − s), 0]
+        scale       = [1, s, 1]
+
+    where ``H`` is the panel height and ``s`` = ``folded_scale`` (the fraction
+    of the height left visible when fully open).  The player interpolates both
+    linearly with the opening fraction ``p`` (scale from 1 towards ``s``), so the
+    top edge stays at ``y = H`` throughout:
+        y_top(p) = p·H(1 − s) + (1 − p(1 − s))·H = H
+    """
+
+    def __init__(self, *args, door_height: float = 2.1,
+                 folded_scale: float = 0.1, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not 0 < folded_scale <= 1:
+            raise ValueError(f"folded_scale must be in (0, 1], got {folded_scale}")
+        self.door_height  = door_height
+        self.folded_scale = folded_scale
+
+    def getScale(self): return self.open_scale
+
+    def calcNormalisationAndOffset(self):
+        super().calcNormalisationAndOffset()
+        self.open_translation = [0, self.door_height * (1 - self.folded_scale), 0]
+        self.open_scale       = [1, self.folded_scale, 1]
+
+
 class Door2D():
     """Helper for drawing a door, used both for programmatic doors and models """
     def __init__(
@@ -652,8 +747,14 @@ class Door2D():
                 anchor_point, doorway_width, door_width, thickness,
                 orientation_angle, to_the_right, hinges_point,
                 opening_outside, door_orientation_in_doorway)
+        elif door_type == 'garage':
+            self.door2D = GarageDoor2D(
+                anchor_point, doorway_width, door_width, thickness,
+                orientation_angle, to_the_right, hinges_point,
+                opening_outside, door_orientation_in_doorway)
         else:
-            raise ValueError("need type")
+            raise ValueError(
+                f"door_type must be 'hinged', 'sliding' or 'garage', got {door_type!r}")
 
     def render_door_label_and_id(self, parent, element_type, ax: matplotlib.axes.Axes) -> None:
         self.door2D.render_door_label_and_id(parent, element_type, ax)
@@ -691,7 +792,10 @@ class Door3D:
             model_door_width: float = 0.9,
             wing_width_on_model: float = 0.12,
             model_depth: float | None = None,
+            door_height: float = 2.1,
     ):
+        """``door_height`` is used only by ``'garage'`` (height of the panel
+        mesh in model space; 2.1 m matches the external door models)."""
         self.secondary_normalization  = {'scale': [1,1,1], 'rotation': [0,0,0], 'translation': [0,0,0]}
         self.secondary_anchor_offset  = [0, 0, 0]
         if door_type == 'hinged':
@@ -715,7 +819,19 @@ class Door3D:
                 hinges_depth= hinges_depth,
                 model_door_width = model_door_width,
                 wing_width_on_model = wing_width_on_model,
-                model_depth=model_depth) 
+                model_depth=model_depth)
+        elif door_type == 'garage':
+            self.door3D = GarageDoor3D(
+                doorway_width=doorway_width,
+                door_width=door_width,
+                thickness=thickness,
+                opening_outside=opening_outside,
+                to_the_right=to_the_right,
+                hinges_depth=hinges_depth,
+                model_door_width=model_door_width,
+                wing_width_on_model=wing_width_on_model,
+                model_depth=model_depth,
+                door_height=door_height)
         elif door_type == 'fixture':
             self.door3D = None;
         else:
@@ -802,7 +918,8 @@ class Door(VertInfoDoor, RectangularElement):
         :param label:
             optional label for the element
         :param door_type:
-            'hinged' (default) or 'sliding'
+            'hinged' (default), 'sliding' or 'garage' (drawn like a window in 2D;
+            in 3D the panel shrinks upwards towards its top edge)
         :param id:
             optional explicit ID; if None, generated from class name and label
         :param v_anchor:
@@ -873,6 +990,7 @@ class Door(VertInfoDoor, RectangularElement):
             model_door_width=doorway_width,                 # stretch = 1
             wing_width_on_model=self.wing_thickness,
             model_depth=self.wing_thickness,
+            door_height=self.height,                        # 'garage': shrink towards the top
         )
         self.animation = door3d.getAnimation()
 
