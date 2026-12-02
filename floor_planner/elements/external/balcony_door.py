@@ -12,7 +12,7 @@ from matplotlib.pylab import cos
 
 from ...constants import RIGHT_ANGLE_IN_DEGREES
 from ...utils import rotate_point
-from ..external_models import ExternalModelElement
+from ..external_models import ExternalModelElement, MODEL_FACE_MATERIALS
 from ...options import get_element_option
 from ..vertical_levels import VertInfoDoor
 from ..foundation.door import Door2D, Door3D
@@ -37,17 +37,21 @@ class BalconyDoor(VertInfoDoor, ExternalModelElement):
         to_the_right     – door swings to the right when False (default)
         hinges_point     – relative hinge position along thickness (0–1)
         opening_outside  – door opens outward when True
-        door_type        – 'hinged' (default) or 'sliding'
+        door_type        – 'hinged' (default), 'sliding' or 'garage'
         color            – 2-D drawing colour (default 'black')
         label            – optional text label
         id               – optional explicit ID
         v_anchor         – optional 3D elevation of the base (metres)
         models_dir       – optional base model directory
+        textures         – optional look of the model's parts: ``frame`` and ``panel``
+                           (texture, scale_relative, diffuse, specular, shininess,
+                           opacity, double_sided; see floor_planner.face_textures)
     """
 
     default_layer = 'construction'
     _registry_key = 'balcony_door'
     _requires_external_model = True
+    _model_faces = MODEL_FACE_MATERIALS
 
     def __init__(
             self,
@@ -65,7 +69,8 @@ class BalconyDoor(VertInfoDoor, ExternalModelElement):
             label: str | None = None,
             id: str | None = None,
             v_anchor: float | None = None,
-            models_dir: str | None = None
+            models_dir: str | None = None,
+            textures: dict | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -74,7 +79,8 @@ class BalconyDoor(VertInfoDoor, ExternalModelElement):
             label=label,
             id=id,
             v_anchor=v_anchor,
-            models_dir=models_dir
+            models_dir=models_dir,
+            textures=textures,
         )
 
         self.door2d = Door2D(anchor_point, doorway_width, door_width, thickness, door_type,

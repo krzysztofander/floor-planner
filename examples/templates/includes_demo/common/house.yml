@@ -1,0 +1,6 @@
+# A variable file can be a list of variable files and mappings, like `vars`
+# itself: here the common sizes plus the sizes of this house.
+# Paths are relative to this file's folder.
+- sizes.yml
+- room_d: 4
+  room_gap: 0.6

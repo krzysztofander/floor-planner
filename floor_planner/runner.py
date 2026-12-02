@@ -10,17 +10,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from collections import defaultdict
 
-import yaml
 
 from floor_planner import elements
+from floor_planner.elements.foundation.group import construct_element
 from floor_planner.floor_plan import FloorPlan
+from floor_planner.includes import YamlLoader
 from floor_planner.layers import BUILTIN_LAYERS, parse_layers, pop_layer
 from floor_planner.project import Project
 from floor_planner.markdown_report import generate_elements_report
+from floor_planner.options import VERTICAL_DEFAULT_OPTIONS
 from floor_planner.state import reset_global_state
 from floor_planner.variables import validate_constants, resolve_constants, resolve_element_params
 
-def load_reusable_elements(reusable_elements_config: dict, config_dir: Path) -> tuple[dict, dict]:
+def load_reusable_elements(reusable_elements_config: dict, config_dir: Path,
+                           loader: YamlLoader | None = None) -> tuple[dict, dict]:
     """
     Load reusable elements from configuration, including external files.
 
@@ -36,6 +39,9 @@ def load_reusable_elements(reusable_elements_config: dict, config_dir: Path) -> 
         reusable_elements section from main config
     :param config_dir:
         directory containing the main config file (for resolving relative paths)
+    :param loader:
+        loader of the project run (expands includes in the external files);
+        a new one when None
     :return:
         tuple (elements_dict, extra_templates_dict) where
         *elements_dict* maps set names to their element lists and
@@ -47,6 +53,7 @@ def load_reusable_elements(reusable_elements_config: dict, config_dir: Path) -> 
 
     loaded_elements = {}
     extra_templates: dict = {}
+    loader = loader or YamlLoader()
 
     for set_name, content in reusable_elements_config.items():
         if isinstance(content, str):
@@ -58,8 +65,7 @@ def load_reusable_elements(reusable_elements_config: dict, config_dir: Path) -> 
 
             print(f"Loading reusable elements '{set_name}' from {content}")
 
-            with open(file_path) as ext_file:
-                external_content = yaml.load(ext_file, Loader=yaml.FullLoader)
+            external_content = loader.load(file_path)
 
             if isinstance(external_content, list):
                 # Original plain-list format
@@ -197,6 +203,29 @@ def _write_camera_json(
     print(f"  ✓ Written: camera.json")
 
 
+def _resolve_vertical_defaults(options: dict, global_vars: dict, where: str) -> dict:
+    """
+    Resolve the ``v_anchor`` / ``height`` options (defaults of walls, floors and
+    ceilings) with the global vars: ``options.Wall.height: wall_height + 0.1``.
+    Each must come out as a number; anything else is an error naming the key.
+    """
+    resolved = {}
+    for element_type, type_options in options.items():
+        if not isinstance(type_options, dict):
+            resolved[element_type] = type_options
+            continue
+        resolved[element_type] = dict(type_options)
+        for name in VERTICAL_DEFAULT_OPTIONS:
+            if name not in type_options:
+                continue
+            value = resolve_constants(type_options[name], global_vars)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"{where}.{element_type}.{name}: expected a number (or an expression of the "
+                                 f"vars), got {type_options[name]!r}")
+            resolved[element_type][name] = float(value)
+    return resolved
+
+
 def _warn_unused_layers(floor_plan: FloorPlan, index: int) -> None:
     """Warn about listed layers that are not built-in and that no element of the floor plan uses (typos)."""
     used = {element.get_layer() for element in floor_plan.elements}
@@ -239,8 +268,9 @@ def run_project(config_path: str | Path, *, dpi: float | None = None) -> RunResu
     config_path = Path(config_path)
     config_dir = config_path.parent
 
-    with open(config_path) as config_file:
-        settings = yaml.load(config_file, Loader=yaml.FullLoader)
+    # Includes (element entries with `type: <file>.yml`) are expanded on loading
+    loader = YamlLoader()
+    settings = loader.load(config_path)
 
     # Reset process-wide state (element counter, IDs, options, templates, figures)
     reset_global_state()
@@ -256,7 +286,7 @@ def run_project(config_path: str | Path, *, dpi: float | None = None) -> RunResu
     for element_type, options in default_options.items():
         if options is not None and isinstance(options, dict):
             cleaned_options[element_type] = options
-    default_options = cleaned_options
+    default_options = _resolve_vertical_defaults(cleaned_options, global_vars, 'default_options')
 
     # Set default options globally
     elements.set_element_options(default_options)
@@ -265,19 +295,21 @@ def run_project(config_path: str | Path, *, dpi: float | None = None) -> RunResu
 
     # Load and register group templates (raw dicts, not instantiated).
     # Templates from the main config come first; templates found inside
-    # reusable element files are merged in afterwards (file templates win on
-    # name collision so that a dedicated file can override a global default).
+    # reusable element files and included files are merged in afterwards
+    # (file templates win on name collision so that a dedicated file can
+    # override a global default).
     config_templates = settings.get('group_templates', {})
 
     # Load reusable elements (including external files).
     # Also collects any group_templates sections embedded in those files.
     reusable_elements, file_templates = load_reusable_elements(
         settings.get('reusable_elements', {}),
-        config_dir
+        config_dir,
+        loader,
     )
 
     # Merge: config-level templates first, file-level templates override
-    elements.Group.register_templates({**config_templates, **file_templates})
+    elements.Group.register_templates({**config_templates, **file_templates, **loader.group_templates})
 
     # Track all elements for report
     all_elements = []
@@ -310,7 +342,7 @@ def run_project(config_path: str | Path, *, dpi: float | None = None) -> RunResu
             element_params.pop('type')
             layer = pop_layer(element_params, element_type)
             element_params = resolve_element_params(element_params, global_vars)
-            element = element_class(**element_params)
+            element = construct_element(element_class, element_type, element_params)
             element.set_layer(layer)
             floor_plan.add_element(element)
             all_elements.append(element)
@@ -319,9 +351,20 @@ def run_project(config_path: str | Path, *, dpi: float | None = None) -> RunResu
     floor_plans = []
     floor_plan_layouts = []
     for floor_plan_index, floor_plan_params in enumerate(settings['floor_plans']):
+        # `disabled: true` leaves the floor plan out of the run: no elements, no 2D, no 3D
+        disabled = floor_plan_params.get('disabled', False)
+        if not isinstance(disabled, bool):
+            raise ValueError(f"floor_plans[{floor_plan_index}].disabled: expected true or false, got {disabled!r}")
+        if disabled:
+            title = (floor_plan_params.get('title') or {}).get('text')
+            print(f"Floor plan {title or f'floor_plan_{floor_plan_index}'!r} disabled in floor plan options")
+            continue
+
         # Merge floor plan options with defaults (floor plan options override defaults)
         floor_plan_options = floor_plan_params.get('options', {})
         if floor_plan_options:
+            floor_plan_options = _resolve_vertical_defaults(floor_plan_options, global_vars,
+                                                            f'floor_plans[{floor_plan_index}].options')
             # Create a merged options dict
             merged_options = copy.deepcopy(default_options)
             for element_type, type_options in floor_plan_options.items():
@@ -378,7 +421,8 @@ def run_project(config_path: str | Path, *, dpi: float | None = None) -> RunResu
                 areas=report_params.get('areas', False),
                 total_area=report_params.get('total_area', False),
                 notes=report_params.get('notes', None),
-                fontsize=report_params.get('fontsize', 11)
+                fontsize=report_params.get('fontsize', 11),
+                roof_areas=report_params.get('roof_areas', False),
             )
 
         floor_plans.append(floor_plan)
@@ -394,13 +438,15 @@ def run_project(config_path: str | Path, *, dpi: float | None = None) -> RunResu
         vis_dir_resolved = str(vis_dir_path)
 
     project_dpi = dpi if dpi is not None else settings['project']['dpi']
-    # Textures named in YAML are searched relative to the config, then to the reusable element files
+    # Textures named in YAML are searched relative to the config, then to the
+    # reusable element files, then to the included files
     yaml_dirs = [config_dir.resolve()]
-    for content in settings.get('reusable_elements', {}).values():
-        if isinstance(content, str):
-            file_dir = (config_dir / content).parent.resolve()
-            if file_dir not in yaml_dirs:
-                yaml_dirs.append(file_dir)
+    file_dirs = [(config_dir / content).parent for content in settings.get('reusable_elements', {}).values()
+                 if isinstance(content, str)]
+    for file_dir in [*file_dirs, *(path.parent for path in loader.included_files)]:
+        file_dir = file_dir.resolve()
+        if file_dir not in yaml_dirs:
+            yaml_dirs.append(file_dir)
     project = Project(floor_plans, project_dpi, vis_dir_resolved, yaml_dirs)
     result = RunResult(project=project)
     pdf_path = settings['project'].get('pdf_file')

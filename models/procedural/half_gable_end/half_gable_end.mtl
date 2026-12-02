@@ -1,0 +1,8 @@
+# Half gable end wall material
+newmtl half_gable_end
+Ka 0.800000 0.800000 0.800000
+Kd 1.100000 1.100000 1.1300000
+Ks 0.200000 0.200000 0.200000
+Ns 4.0
+map_Kd surface/white-grayish-plain.jpg
+

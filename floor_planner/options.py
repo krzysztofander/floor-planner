@@ -31,7 +31,10 @@ _ROOF_TYPES: frozenset[str] = frozenset({
     'HippedInternalOctantLeft', 'HippedInternalOctantRight',
 })
 
+_WALL_TYPES: frozenset[str] = frozenset({'Wall', 'WallND'})
+
 _CANONICAL_FALLBACK: dict[frozenset[str], str] = {
+    _WALL_TYPES: 'Wall',
     _DOOR_TYPES: 'Door',
     _WINDOW_TYPES: 'Window',
     _VEGE_TYPES: 'Vegetation',
@@ -109,6 +112,27 @@ def get_element_option(element_type: str, option_name: str, default=None):
             break  # element is in this family; no need to check others
 
     return default
+
+
+# Options that set an element's default ``v_anchor`` / ``height`` (walls, floors, ceilings):
+# ``default_options.<Type>.<name>`` or a floor plan's ``options.<Type>.<name>``
+VERTICAL_DEFAULT_OPTIONS = ('v_anchor', 'height')
+
+
+def get_vertical_default(element_type: str, option_name: str, fallback: float) -> float:
+    """
+    Default ``v_anchor`` or ``height`` of an element type from the options.
+
+    ``fallback`` (the class default) is returned when the options do not set
+    the value. A value that is not a number raises ``ValueError`` (the runner
+    resolves variable expressions before the options are set).
+    """
+    value = get_element_option(element_type, option_name)
+    if value is None:
+        return fallback
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"options.{element_type}.{option_name}: expected a number, got {value!r}")
+    return float(value)
 
 
 def get_label_color(element_type: str) -> str | None:

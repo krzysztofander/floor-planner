@@ -5,6 +5,7 @@ Author: Krzysztof Bartczak
 """
 from ..element import ElementBase
 from ..external.window_door import WindowDoor
+from ..landscaping.hardscape import FenceGate
 from ...options import generate_element_id
 from ...utils import rotate_point
 import matplotlib.axes
@@ -12,7 +13,14 @@ import math
 
 
 class Composite_WindowDoorDouble(ElementBase):
+    """
+    Two ``WindowDoor`` wings side by side, each half of ``doorway_width`` /
+    ``door_width``: the left one hinged on the left, the right one on the right.
+
+    Subclasses set ``_leaf`` to build the same double door from another door model.
+    """
     default_layer = 'construction'
+    _leaf = WindowDoor
 
     def __init__(
             self,
@@ -28,7 +36,8 @@ class Composite_WindowDoorDouble(ElementBase):
             label: str | None = None,
             id: str | None = None,
             v_anchor: float | None = None,
-            models_dir: str | None = None
+            models_dir: str | None = None,
+            textures: dict | None = None,
     ):
         super().__init__()
 
@@ -41,7 +50,7 @@ class Composite_WindowDoorDouble(ElementBase):
         
   
         self.addToList(
-            WindowDoor(
+            self._leaf(
                 anchor_point=rotated_anchor_l,
                 doorway_width=calc_doorway_width,
                 door_width=calc_door_width,
@@ -55,11 +64,12 @@ class Composite_WindowDoorDouble(ElementBase):
                 door_type='hinged',
                 label=label,
                 v_anchor=v_anchor,
-                models_dir=models_dir)
+                models_dir=models_dir,
+                textures=textures)
         )
         if True:  
             self.addToList(
-                WindowDoor(
+                self._leaf(
                     anchor_point=rotated_anchor_r,
                     doorway_width=calc_doorway_width,
                     door_width=calc_door_width,
@@ -73,7 +83,8 @@ class Composite_WindowDoorDouble(ElementBase):
                     door_type='hinged',
                     label=label,
                     v_anchor=v_anchor,
-                    models_dir=models_dir)
+                    models_dir=models_dir,
+                    textures=textures)
             )
         # Generate unique ID based on class name and label, or use provided ID
         self.id = id if id else generate_element_id(self.__class__.__name__, label)
@@ -86,3 +97,15 @@ class Composite_WindowDoorDouble(ElementBase):
     def get_id(self) -> str:
         """Get the element ID."""
         return self.id
+
+
+class Composite_FenceGateDouble(Composite_WindowDoorDouble):
+    """
+    Double garden gate: two ``FenceGate`` leaves side by side, like
+    ``Composite_WindowDoorDouble`` (same parameters).  On the default layer,
+    like ``fence`` and ``fence_gate``.
+
+    YAML type: ``composite_fence_gate_double``.
+    """
+    default_layer = FenceGate.default_layer
+    _leaf = FenceGate

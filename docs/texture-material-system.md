@@ -10,14 +10,14 @@ Procedural elements and external models use the same rule: a `.mtl` file describ
 
 | Element kind | Material (`.mtl`) |
 |--------------|-------------------|
-| Procedural (has `generate_vertices_and_indices()`: walls, furniture boxes, roofs, gable ends, greenhouse, `solid_glass_door`, ...) | `models/procedural/<key>/<key>.mtl` |
+| Procedural (has `generate_vertices_and_indices()`: walls, furniture boxes, roofs, half gable ends, greenhouse, `solid_glass_door`, ...) | `models/procedural/<key>/<key>.mtl` |
 | External model (`ExternalModelElement` with a model file: `model_*`, `glass_door`, `glass_panel`, `glass_slope`, `alu_frame`) | the model's own `model.mtl` (or embedded materials) in `models/.../<_registry_key>/` |
 
 `<key>` is the registry key from `get_element_type_from_instance(element)`.
 
 All texture images live in one common folder, **`textures/`**, so any `.mtl` (procedural or model) can reference any texture by file name.
 
-Box elements can override the `.mtl` per element and per face with the YAML [`textures`](element-parameters-reference.md#textures-per-face-textures-box-elements) structure (see [Per-Face Overrides](#per-face-overrides-box-elements)).
+Box elements, roofs and circular elements can override the `.mtl` per element and per face with the YAML [`textures`](element-parameters-reference.md#textures-per-face-textures-box-elements) structure (roof faces: [Roofs](element-parameters-reference.md#roofs-per-face-textures), circular faces: [Circular elements](element-parameters-reference.md#circular-elements-per-face-textures)) (see [Per-Face Overrides](#per-face-overrides-box-elements)).
 
 ## Texture Lookup
 
@@ -68,9 +68,9 @@ A `map_Kd` that cannot be found stops the export with an error. A procedural `.m
 
 Without a `.mtl` the material has no texture and uses a fallback colour (`0.95` grey for `wall`, `[0.7, 0.4, 0.2]` for `door`, `[0.8, 0.9, 1.0]` for `window`, otherwise `0.8` grey).
 
-Procedural elements that set `alpha_mode = "BLEND"` (`Window`, `Shower`, `FishTank`) always get `alphaMode: BLEND`, but their alpha stays 1.0 unless the `.mtl` has `d` — the visible transparency then comes from the PNG alpha channel. For glass use a PNG texture plus `d` (see `solid_glass_door`, `gable_end_glass_*`, `greenhouse` in `models/procedural/`).
+Procedural elements that set `alpha_mode = "BLEND"` (`Window`, `Shower`, `FishTank`) always get `alphaMode: BLEND`, but their alpha stays 1.0 unless the `.mtl` has `d` — the visible transparency then comes from the PNG alpha channel. For glass use a PNG texture plus `d` (see `solid_glass_door`, `half_gable_end_glass`, `greenhouse` in `models/procedural/`).
 
-The texture is copied to `<output>/textures/<filename>` and referenced as `textures/<filename>`. Tiling is controlled per face by `scale_relative` / `scale_meters` for boxes, and by `texture_scale` for non-box geometry, see [texture-tiling-guide.md](./texture-tiling-guide.md).
+The texture is copied to `<output>/textures/<filename>` and referenced as `textures/<filename>`. Tiling is controlled per face by `scale_relative` / `scale_meters` for boxes, roofs and circular elements, and by `texture_scale` for other non-box geometry, see [texture-tiling-guide.md](./texture-tiling-guide.md).
 
 ## Per-Face Overrides (box elements)
 
@@ -97,7 +97,7 @@ Faces with the same resolved look form one glTF primitive; a mesh has one primit
 
 ## External Models
 
-For OBJ models, `_load_obj_as_mesh()` reads `model.mtl` next to `model.obj` and creates one primitive per `usemtl` group (unknown names → best material from the file). Each `map_Kd` is found with the lookup above and copied to `<output>/textures/`. `d` < 0.99 → `BLEND`. GLB models keep their embedded materials; 3DS and DAE models are converted by their own loaders (their textures are also searched next to the model file, then in `textures/`). Folder layout: [NAMING_CONVENTION.md](./NAMING_CONVENTION.md#external-models).
+For OBJ models, `_load_obj_as_mesh()` reads `model.mtl` next to `model.obj` and creates one primitive per `usemtl` group (unknown names → best material from the file). Each `map_Kd` is found with the lookup above and copied to `<output>/textures/`. `d` < 0.99 → `BLEND`. The door and window models accept `textures` with the faces `frame` and `panel`: each material of the `.mtl` mapped by the class's `_model_faces` is resolved like a face of a procedural element (`_model_material_overrides()`, then `_get_procedural_material()`), the primitive gets that material, `scale_relative` multiplies the model's UVs, and the mesh is cached per model and set of overrides (see `textures` of external models in [element-parameters-reference.md](element-parameters-reference.md#textures-external-models-frame-and-panel)). GLB models keep their embedded materials; 3DS and DAE models are converted by their own loaders (their textures are also searched next to the model file, then in `textures/`). Folder layout: [NAMING_CONVENTION.md](./NAMING_CONVENTION.md#external-models).
 
 ## Custom Textures
 

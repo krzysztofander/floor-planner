@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from .constants import METERS_PER_INCH
-from .elements import ElementBase, Room
+from .elements import ElementBase, Room, RoofBase
 from .layers import FloorPlanLayers, apply_layer
 
 class FloorPlan:
@@ -49,6 +49,7 @@ class FloorPlan:
         horizontal_len = top_right_corner[0] - bottom_left_corner[0]
         vertical_len = top_right_corner[1] - bottom_left_corner[1]
         scale = scale_numerator / scale_denominator
+        self.scale = scale
         fig_width = horizontal_len * scale / METERS_PER_INCH
         fig_height = vertical_len * scale / METERS_PER_INCH
 
@@ -212,36 +213,42 @@ class FloorPlan:
         return self._elements_on(self.layers.layers_3d)
 
     def draw_report(
-            self, 
+            self,
             anchor_point: tuple[float, float],
             areas: bool = False,
             total_area: bool = False,
             notes: list[str] = None,
-            fontsize: int = 11
+            fontsize: int = 11,
+            roof_areas: bool = False,
     ) -> None:
         """
         Draw a report at the specified location on the floor plan.
-        
+
+        One column per ``purpose`` group of the labeled rooms, then one per
+        ``purpose`` group of the labeled roofs (see docs/features/roof-areas.md).
+
         :param anchor_point:
             (x, y) coordinates where report should be drawn
         :param areas:
-            if True, list all rooms with their areas
+            if True, list all labeled rooms with their inner areas
         :param total_area:
-            if True, display sum of all room areas
+            if True, display the totals: the sum of the room areas per column,
+            and for roofs the total slope area and the footprint per pitch
         :param notes:
             optional list of note strings to display at the top of report
         :param fontsize:
             font size for the report text
+        :param roof_areas:
+            if True, list all labeled roofs: footprint / slope area and pitch
         :return:
             None
         """
         x, y = anchor_point
         line_height = 0.3 * fontsize /11 # Spacing between lines
-        row_width = fontsize/4
+        row_width = fontsize/(160 * self.scale) # gives good results
         current_y = y
-        room_list_y = y
         font_size = fontsize
-        
+
         # Draw notes first
         if notes:
             for note in notes:
@@ -253,73 +260,94 @@ class FloorPlan:
                     style='italic'
                 )
                 current_y -= line_height
-            
+
             # Add extra spacing after notes
             current_y -= line_height * 0.5
-            room_list_y = current_y
-        
-        # Get all Room elements
-        rooms = [elem for elem in self.elements if isinstance(elem, Room)]
-        
-        # Filter rooms that have labels
-        all_labeled_rooms = [room for room in rooms if room.label]
+        columns_y = current_y
 
         # Grouped iteration over labeled rooms, the grouping element is room's purpose
         # (lists keep the declaration order, so the output is the same in every run)
-        purposed_room_group = defaultdict(list)
-        for lroom in all_labeled_rooms:
-            purposed_room_group[lroom.purpose].append(lroom)
+        rooms_by_purpose = defaultdict(list)
+        for room in self.elements:
+            if isinstance(room, Room) and room.label:
+                rooms_by_purpose[room.purpose].append(room)
+        for purpose, rooms in rooms_by_purpose.items():
+            rows = [(f"  • {room.label}:", f"{room.inner_area:.2f}m²") for room in rooms] if areas else []
+            totals = [f"Total Area: {sum(room.inner_area for room in rooms):.2f} m²"] if total_area else []
+            self._draw_area_column(x, columns_y, f"{purpose if purpose is not None else 'Other'} room areas:",
+                                   rows, totals, font_size, line_height, row_width)
+            x += row_width
 
-        for purpose, labeled_rooms in purposed_room_group.items():
-            title = f"{purpose if purpose is not None else 'Other'} room areas:"
-            current_y = room_list_y
-            # Draw room areas
-            if areas and labeled_rooms:
-                # Header
+        if roof_areas:
+            # Roof rows are wider ("<footprint>m²/<slope>m² <pitch>°"): 1.5 the room column
+            roof_row_width = 1.5 * row_width
+            roofs_by_purpose = defaultdict(list)
+            for roof in self.elements:
+                if isinstance(roof, RoofBase) and roof.label:
+                    roofs_by_purpose[roof.purpose].append(roof)
+            for purpose, roofs in roofs_by_purpose.items():
+                rows = []
+                slope_total = 0.0
+                footprint_by_angle: dict[float, float] = defaultdict(float)
+                for roof in roofs:
+                    roof_area = roof.roof_areas()
+                    rows.append((f"  • {roof.label}:",
+                                 f"{roof_area.footprint:.2f}m²/{roof_area.slope:.2f}m² {roof_area.angles_text()}"))
+                    slope_total += roof_area.slope
+                    for angle, footprint in roof_area.footprint_by_angle().items():
+                        footprint_by_angle[angle] += footprint
+                totals = []
+                if total_area:
+                    totals.append(f"Total slope area: {slope_total:.2f} m²")
+                    totals += [f"Footprint at {angle:.1f}°: {footprint:.2f} m²"
+                               for angle, footprint in sorted(footprint_by_angle.items())]
+                self._draw_area_column(x, columns_y, f"{purpose if purpose is not None else 'Other'} roof areas:",
+                                       rows, totals, font_size, line_height, roof_row_width)
+                x += roof_row_width
+
+    def _draw_area_column(self, x: float, y: float, title: str, rows: list[tuple[str, str]], totals: list[str],
+                          font_size: int, line_height: float, row_width: float) -> None:
+        """
+        One column of the report: a bold ``title`` over ``rows`` (text at the
+        left, value right-aligned at ``row_width``), then the bold ``totals``.
+        Nothing is drawn for an empty ``rows``; ``totals`` are drawn anyway.
+        """
+        current_y = y
+        if rows:
+            self.ax.text(
+                x, current_y, title,
+                fontsize=font_size + 1,
+                verticalalignment='top',
+                horizontalalignment='left',
+                weight='bold'
+            )
+            current_y -= line_height
+            for left, right in rows:
                 self.ax.text(
-                    x, current_y, title,
-                    fontsize=font_size + 1,
+                    x, current_y, left,
+                    fontsize=font_size,
                     verticalalignment='top',
-                    horizontalalignment='left',
-                    weight='bold'
+                    horizontalalignment='left'
+                )
+                self.ax.text(
+                    x + row_width*0.9, current_y, right,
+                    fontsize=font_size,
+                    verticalalignment='top',
+                    horizontalalignment='right'
                 )
                 current_y -= line_height
-                
-                # List each room
-                for room in labeled_rooms:
-                    #print (f"Room: {room.label}, {room.purpose}" )
-                    self.ax.text(
-                        x, current_y, f"  • {room.label}:",
-                        fontsize=font_size,
-                        verticalalignment='top',
-                        horizontalalignment='left'
-                    )
-                    self.ax.text(
-                        x + row_width*0.9, current_y, f"{room.inner_area:.2f}m²",
-                        fontsize=font_size,
-                        verticalalignment='top',
-                        horizontalalignment='right'
-                    )
+            # Add spacing before total
+            current_y -= line_height * 0.3
+        for total in totals:
+            self.ax.text(
+                x, current_y, total,
+                fontsize=font_size + 1,
+                verticalalignment='top',
+                horizontalalignment='left',
+                weight='bold'
+            )
+            current_y -= line_height
 
-                    current_y -= line_height
-                
-                # Add spacing before total
-                current_y -= line_height * 0.3
-            
-            # Draw total area
-            if total_area and labeled_rooms:
-                total = sum(room.inner_area for room in labeled_rooms)
-                total_text = f"Total Area: {total:.2f} m²"
-                self.ax.text(
-                    x, current_y, total_text,
-                    fontsize=font_size + 1,
-                    verticalalignment='top',
-                    horizontalalignment='left',
-                    weight='bold'
-                )
-            # increase x so next group is next row
-            x += row_width
-    
     def export_to_gltf(
             self,
             output_dir: str | Path,

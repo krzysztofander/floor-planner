@@ -1,6 +1,6 @@
 """
-Roof elements: gable, hipped, single-slope, octant pieces, and internal-corner
-octant pieces (valley octants).
+Roof elements: gable, hipped, single-slope, octant pieces, internal-corner
+octant pieces (valley octants), and half gable end walls.
 
 These are separate from landscaping/structures.py so that the garden-structure
 module stays focused on ground-level objects while the more specialised roof
@@ -10,23 +10,71 @@ Author: Krzysztof Bartczak
 """
 
 import math
+from dataclasses import dataclass
 
 import matplotlib.axes
+import numpy as np
 from matplotlib.patches import Rectangle, Polygon
 
 from ...utils import rotate_point, render_label_and_id
-from ..element import Element
+from ...options import get_element_option, get_label_color
+from ..element import Element, RectangularElement
+from ...face_textures import FaceSchema, FaceTexturesMixin
 from ..vertical_levels import VertInfoRoof
 from ...geometry_3d import (GableRoofGeometry3D, HippedRoofGeometry3D,
                              SingleSlopeRoofGeometry3D, HippedRoofOctantGeometry3D,
-                             HippedInternalOctantGeometry3D, GableEndWallGeometry3D)
+                             HippedInternalOctantGeometry3D, HalfGableEndGeometry3D)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Faces of the per-face ``textures`` structure
+# ──────────────────────────────────────────────────────────────────────────────
+
+def _roof_schema(*slopes: str) -> FaceSchema:
+    """Roof faces: the given slopes (group ``slopes``), ``underside`` and ``edges``; no extras."""
+    return FaceSchema((*slopes, 'underside', 'edges'), (('slopes', slopes),))
+
+
+# Roofs with one slope: single-slope roof and the octants
+ONE_SLOPE_ROOF_SCHEMA = _roof_schema('slope')
+GABLE_ROOF_SCHEMA = _roof_schema('slope_side_a', 'slope_side_b')
+HIPPED_ROOF_SCHEMA = _roof_schema('slope_front', 'slope_back', 'slope_left', 'slope_right')
 
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Shared base
 # ──────────────────────────────────────────────────────────────────────────────
 
-class _RoofBase(Element):
+@dataclass(frozen=True)
+class RoofAreas:
+    """
+    Areas of a roof element's outer surface (see docs/features/roof-areas.md).
+
+    ``slope`` is the true surface area, ``footprint`` its projection on the
+    plan (eave extensions included), both in m²; per slope face
+    ``footprint = slope × cos(angle)``.  ``angles`` are the distinct pitches
+    of the faces in degrees, rounded to 0.1 and ascending (one for every roof
+    type today); ``faces`` maps a slope face name to ``(slope, footprint, angle)``.
+    """
+
+    slope: float
+    footprint: float
+    angles: tuple[float, ...]
+    faces: dict[str, tuple[float, float, float]]
+
+    def angles_text(self) -> str:
+        """``45.0°``, or ``35.0°/41.2°`` for a roof with faces of different pitch."""
+        return '/'.join(f'{angle:.1f}°' for angle in self.angles)
+
+    def footprint_by_angle(self) -> dict[float, float]:
+        """Footprint area per pitch (degrees, rounded to 0.1), ascending."""
+        totals: dict[float, float] = {angle: 0.0 for angle in self.angles}
+        for _, footprint, angle in self.faces.values():
+            totals[angle] += footprint
+        return totals
+
+
+class _RoofBase(FaceTexturesMixin, Element):
     """
     Shared base for roof elements.
 
@@ -52,6 +100,15 @@ class _RoofBase(Element):
                             at z = z_axis_size (default True).  Only honoured when
                             the ridge runs along X; this is the high-eave edge
                             (ridge) of a single-slope roof.
+        inner_height      – 3D: rise of the underside (ceiling) plane above
+                            v_anchor; default None = ``height`` (underside parallel
+                            to the outer surface).  Any value: lower for a scissor
+                            truss, 0 for a flat ceiling.  With an eave
+                            extension the underside bends at the footprint's eave
+                            line: the overhang's bottom is parallel to the roof.
+        textures          – optional per-face textures for the 3D export (see
+                            ``floor_planner.face_textures``); faces: the slopes of
+                            the roof type (``_face_schema``), ``underside``, ``edges``
 
     The two footprint edges parallel to the ridge at the other positions are
     always drawn.
@@ -59,12 +116,22 @@ class _RoofBase(Element):
 
     default_layer = 'roof'
 
+    # 3D export: textures stay upright on every face, image bottom at the lowest point
+    _downhill_uvs = True
+
+    # Per-face textures: faces of the roof type; 3 m texture tiles unless set otherwise
+    _face_schema = ONE_SLOPE_ROOF_SCHEMA
+    _default_textures = {'default': {'scale_meters': 3.0}}
+
     # 2D line styles shared by all roof elements
     EDGE_LINEWIDTH = 1.5           # footprint / ridge / hip edges
     EDGE_LINESTYLE = '--'
     VALLEY_EDGE_LINESTYLE = '-.'   # internal (valley) octant edges
     EXTENSION_LINEWIDTH = 1.5      # overhang (extension) indicator lines
     EXTENSION_LINESTYLE = ':'
+    # Area text on the drawing (option ``area``): the style of a room's ``inner_area``
+    AREA_FONT_SIZE = 11
+    AREA_COLOR = 'gray'
 
     def __init__(
             self,
@@ -79,6 +146,9 @@ class _RoofBase(Element):
             draw_edge_a: bool = True,
             draw_edge_b: bool = True,
             draw_x_axis_edge: bool = True,
+            textures: dict | None = None,
+            inner_height: float | None = None,
+            purpose: str | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -87,14 +157,67 @@ class _RoofBase(Element):
             id=id,
             v_anchor=v_anchor,
             height=height if height is not None else self._default_height(),
-            texture_scale=3,
         )
+        self._init_face_textures(textures)
+        # 3D: rise of the underside above v_anchor; None = height (parallel to the outer surface)
+        self.inner_height = inner_height
         self.x_axis_size = size[0]
         self.z_axis_size = size[1]
         self.orientation_angle = orientation_angle
         self.draw_edge_a = draw_edge_a
         self.draw_edge_b = draw_edge_b
         self.draw_x_axis_edge = draw_x_axis_edge
+        # Groups the roof in the floor plan report (``roof_areas``), like a room's purpose
+        self.purpose = purpose
+        self._roof_areas: RoofAreas | None = None
+
+    def roof_areas(self) -> RoofAreas:
+        """
+        Slope area, footprint and pitch of the roof, from its outer surface.
+
+        The surface at ``height`` (as the 3D export builds it, extensions
+        included) is summed triangle by triangle per slope face: the 3D area
+        gives the slope area, the area of the plan projection the footprint,
+        and ``acos(footprint / slope)`` the pitch.  ``roof_thickness`` and
+        ``inner_height`` do not change the outer surface and are ignored.
+        """
+        if self._roof_areas is None:
+            vertices, triangles, face_groups, _ = self._roof_surface(self.height, False)
+            points = np.asarray(vertices, dtype=float)
+            faces: dict[str, tuple[float, float, float]] = {}
+            for name, indices in face_groups.items():
+                corners = np.asarray([triangles[i] for i in indices], dtype=int)
+                a, b, c = (points[corners[:, k]] for k in range(3))
+                normals = np.cross(b - a, c - a)
+                slope = float(np.linalg.norm(normals, axis=1).sum() / 2)
+                footprint = float(np.abs(normals[:, 1]).sum() / 2)
+                angle = math.degrees(math.acos(min(1.0, footprint / slope))) if slope > 0 else 0.0
+                faces[name] = (slope, footprint, round(angle, 1))
+            angles = tuple(sorted({angle for _, _, angle in faces.values()}))
+            self._roof_areas = RoofAreas(slope=sum(f[0] for f in faces.values()),
+                                         footprint=sum(f[1] for f in faces.values()),
+                                         angles=angles, faces=faces)
+        return self._roof_areas
+
+    def _draw_area(self, ax: matplotlib.axes.Axes, center: tuple[float, float], rotation: float,
+                   below_label: bool) -> None:
+        """
+        The area text (``options.<Roof>.area``): footprint / slope area to 0.1 m²
+        and the pitch to 0.1°, in the style of a room's ``inner_area``, one line
+        below the label when a label is drawn.
+        """
+        areas = self.roof_areas()
+        text = f"{areas.footprint:.1f}m²/{areas.slope:.1f}m²\n{areas.angles_text()}"
+        # One label line (9 pt) plus the box padding, in the roof's own frame
+        offset = 13.0 if below_label else 0.0
+        angle = math.radians(rotation)
+        ax.annotate(
+            text, xy=center, xytext=(offset * math.sin(angle), -offset * math.cos(angle)),
+            textcoords='offset points', rotation=rotation, rotation_mode='anchor',
+            verticalalignment='top' if below_label else 'center', horizontalalignment='center',
+            color=self.AREA_COLOR, fontsize=self.AREA_FONT_SIZE,
+            bbox={'boxstyle': 'round', 'facecolor': 'white', 'alpha': 0.75, 'edgecolor': 'none'},
+        )
 
     def draw(self, ax: matplotlib.axes.Axes) -> None:
         """
@@ -142,20 +265,24 @@ class _RoofBase(Element):
                     color=draw_color, linewidth=self.EDGE_LINEWIDTH, linestyle=self.EDGE_LINESTYLE,
                     zorder=self.get_zorder())
 
+        rotation = self.orientation_angle if self.orientation_angle else 0
+        center = rotate_point(self.anchor_point, self.x_axis_size / 2, self.z_axis_size / 2,
+                              math.radians(rotation))
+        self._draw_label_and_area(ax, center, rotation)
+
+    def _draw_label_and_area(self, ax: matplotlib.axes.Axes, center: tuple[float, float], rotation: float) -> None:
+        """The label (and ID) at ``center``, and under it the area text when the ``area`` option is on."""
         if self.label:
-            center = rotate_point(
-                self.anchor_point,
-                self.x_axis_size / 2,
-                self.z_axis_size / 2,
-                math.radians(self.orientation_angle if self.orientation_angle  else 0),
-            )
             render_label_and_id(
                 ax=ax,
                 element=self,
                 element_type=self.__class__.__name__,
                 position=center,
-                rotation=self.orientation_angle if self.orientation_angle  else 0
+                rotation=rotation
             )
+        if get_element_option(self.__class__.__name__, 'area', False):
+            label_drawn = self.label is not None and get_label_color(self.__class__.__name__) is not None
+            self._draw_area(ax, center, rotation, below_label=label_drawn)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -188,7 +315,12 @@ class GableRoof(VertInfoRoof, GableRoofGeometry3D, _RoofBase):
         The extension value is the 2D horizontal distance; the slope plane simply
         grows outward — its ridge line stays in place.
         draw_ridge   – draw the ridge line in 2D (default True)
+
+    Faces for ``textures``: ``slope_side_a`` (the slope ``extension_a`` extends),
+    ``slope_side_b`` (the slope ``extension_b`` extends), ``underside``, ``edges``.
     """
+
+    _face_schema = GABLE_ROOF_SCHEMA
 
     def __init__(
             self,
@@ -203,9 +335,12 @@ class GableRoof(VertInfoRoof, GableRoofGeometry3D, _RoofBase):
             extension_a: float = 0,
             extension_b: float = 0,
             roof_thickness: float = 0.4,
+            inner_height: float | None = None,
             draw_edge_a: bool = True,
             draw_edge_b: bool = True,
             draw_ridge: bool = True,
+            textures: dict | None = None,
+            purpose: str | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -216,6 +351,9 @@ class GableRoof(VertInfoRoof, GableRoofGeometry3D, _RoofBase):
             color=color,
             label=label,
             id=id,
+            textures=textures,
+            inner_height=inner_height,
+            purpose=purpose,
             draw_edge_a=draw_edge_a,
             draw_edge_b=draw_edge_b,
             draw_x_axis_edge=True,  # outline edge at lz=z must always be drawn; the ridge is drawn separately below
@@ -290,8 +428,14 @@ class HippedRoof(VertInfoRoof, HippedRoofGeometry3D, _RoofBase):
     YAML type: ``hipped_roof``
 
     Parameters: see _RoofBase.
-    Extra parameter: roof_thickness (default 0.4)
+    Extra parameters: roof_thickness (default 0.4), inner_height (see _RoofBase)
+
+    Faces for ``textures``: ``slope_front`` / ``slope_back`` / ``slope_left`` /
+    ``slope_right`` (the slope facing local −Z / +Z / −X / +X, hips included),
+    ``underside``, ``edges``.
     """
+
+    _face_schema = HIPPED_ROOF_SCHEMA
 
     def __init__(
             self,
@@ -304,6 +448,9 @@ class HippedRoof(VertInfoRoof, HippedRoofGeometry3D, _RoofBase):
             label: str | None = None,
             id: str | None = None,
             roof_thickness: float = 0.4,
+            inner_height: float | None = None,
+            textures: dict | None = None,
+            purpose: str | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -314,6 +461,9 @@ class HippedRoof(VertInfoRoof, HippedRoofGeometry3D, _RoofBase):
             color=color,
             label=label,
             id=id,
+            textures=textures,
+            inner_height=inner_height,
+            purpose=purpose,
         )
         self.roof_thickness = roof_thickness or 0.4
 
@@ -350,9 +500,12 @@ class SingleSlopeRoof(VertInfoRoof, SingleSlopeRoofGeometry3D, _RoofBase):
             id: str | None = None,
             extension: float = 0,
             roof_thickness: float = 0.4,
+            inner_height: float | None = None,
             draw_edge_a: bool = True,
             draw_edge_b: bool = True,
             draw_ridge: bool = True,
+            textures: dict | None = None,
+            purpose: str | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -363,6 +516,9 @@ class SingleSlopeRoof(VertInfoRoof, SingleSlopeRoofGeometry3D, _RoofBase):
             color=color,
             label=label,
             id=id,
+            textures=textures,
+            inner_height=inner_height,
+            purpose=purpose,
             draw_edge_a=draw_edge_a,
             draw_edge_b=draw_edge_b,
             draw_x_axis_edge=draw_ridge,
@@ -394,6 +550,22 @@ class SingleSlopeRoof(VertInfoRoof, SingleSlopeRoofGeometry3D, _RoofBase):
 # ──────────────────────────────────────────────────────────────────────────────
 # External corner octant elements (apex / pyramid pieces)
 # ──────────────────────────────────────────────────────────────────────────────
+
+# Label / area text of an octant: at this fraction of the depth from the anchor
+# (apex of an external, valley of an internal octant) towards the eave / ridge
+# edge, centred in the triangle's width there.  Further from the anchor than the
+# centroid (2/3), so that the texts of octants meeting at one point stay apart:
+# an external octant's text sits 1/4 of the way up from the eave, an internal
+# octant's 3/4 of the way up from the valley.
+OCTANT_LABEL_DEPTH = 0.75
+
+
+def _octant_label_point(w, x: float, z: float, left: bool) -> tuple[float, float]:
+    """Plan position of an octant's label, ``w`` mapping local (lx, lz) to the plan."""
+    lz = OCTANT_LABEL_DEPTH * z
+    lx = OCTANT_LABEL_DEPTH * x / 2            # half the triangle's width at that depth
+    return w(-lx if left else lx, lz)
+
 
 class _HippedRoofOctantBase(VertInfoRoof, HippedRoofOctantGeometry3D, _RoofBase):
     """
@@ -435,8 +607,11 @@ class _HippedRoofOctantBase(VertInfoRoof, HippedRoofOctantGeometry3D, _RoofBase)
             id: str | None = None,
             extension: float = 0,
             roof_thickness: float = 0.4,
+            inner_height: float | None = None,
             draw_long_edge: bool = True,
             draw_short_edge: bool = False,
+            textures: dict | None = None,
+            purpose: str | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -447,6 +622,9 @@ class _HippedRoofOctantBase(VertInfoRoof, HippedRoofOctantGeometry3D, _RoofBase)
             color=color,
             label=label,
             id=id,
+            textures=textures,
+            inner_height=inner_height,
+            purpose=purpose,
         )
         self.extension = extension or 0
         self.roof_thickness = roof_thickness or 0.4
@@ -490,16 +668,7 @@ class _HippedRoofOctantBase(VertInfoRoof, HippedRoofOctantGeometry3D, _RoofBase)
                     color=draw_color, linewidth=self.EXTENSION_LINEWIDTH, linestyle=self.EXTENSION_LINESTYLE,
                     zorder=self.get_zorder())
 
-        if self.label:
-            cx = (tip[0] + mid[0] + corner[0]) / 3
-            cz = (tip[1] + mid[1] + corner[1]) / 3
-            render_label_and_id(
-                ax=ax,
-                element=self,
-                element_type=self.__class__.__name__,
-                position=(cx, cz),
-                rotation=self.orientation_angle,
-            )
+        self._draw_label_and_area(ax, _octant_label_point(w, x, z, self._octant_left), self.orientation_angle)
 
 
 class HippedRoofOctantLeft(_HippedRoofOctantBase):
@@ -567,6 +736,8 @@ class _HippedInternalOctantBase(VertInfoRoof, HippedInternalOctantGeometry3D, _R
         label             – optional label string
         extension         – extend the HIGH eave edge outward (horizontal metres, default 0)
         roof_thickness    – inner surface offset for 3D export (default 0.4)
+        inner_height      – 3D rise of the underside from the valley to the eave
+                            (default None = height; any value)
         draw_long_edge    – draw the hypotenuse (valley → corner) in 2D (default True)
         draw_short_edge   – draw the leg along the pointing direction
                             (valley → midpoint) in 2D (default False).
@@ -585,9 +756,12 @@ class _HippedInternalOctantBase(VertInfoRoof, HippedInternalOctantGeometry3D, _R
             id: str | None = None,
             extension: float = 0,
             roof_thickness: float = 0.4,
+            inner_height: float | None = None,
             draw_long_edge: bool = True,
             draw_short_edge: bool = False,
             draw_ridge: bool = True,
+            textures: dict | None = None,
+            purpose: str | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -598,6 +772,9 @@ class _HippedInternalOctantBase(VertInfoRoof, HippedInternalOctantGeometry3D, _R
             color=color,
             label=label,
             id=id,
+            textures=textures,
+            inner_height=inner_height,
+            purpose=purpose,
         )
         self.extension = extension or 0
         self.roof_thickness = roof_thickness or 0.4
@@ -642,16 +819,7 @@ class _HippedInternalOctantBase(VertInfoRoof, HippedInternalOctantGeometry3D, _R
                     color=draw_color, linewidth=self.EXTENSION_LINEWIDTH, linestyle=self.EXTENSION_LINESTYLE,
                     zorder=self.get_zorder())
 
-        if self.label:
-            cx = (tip[0] + mid[0] + corner[0]) / 3
-            cz = (tip[1] + mid[1] + corner[1]) / 3
-            render_label_and_id(
-                ax=ax,
-                element=self,
-                element_type=self.__class__.__name__,
-                position=(cx, cz),
-                rotation=self.orientation_angle,
-            )
+        self._draw_label_and_area(ax, _octant_label_point(w, x, z, self._octant_left), self.orientation_angle)
 
 
 class HippedInternalOctantLeft(_HippedInternalOctantBase):
@@ -675,98 +843,114 @@ class HippedInternalOctantRight(_HippedInternalOctantBase):
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Gable end wall / glass elements  (3-D only, no 2-D drawing)
+# Half gable end wall / glass elements
 # ──────────────────────────────────────────────────────────────────────────────
 
-class _GableEndBase(VertInfoRoof, GableEndWallGeometry3D, Element):
+class _HalfGableEndBase(VertInfoRoof, HalfGableEndGeometry3D, RectangularElement):
     """
-    Shared base for gable-end triangular panels (wall or glass).
+    Shared base for half gable end walls: one half of the triangle that closes
+    the end of a gable roof, as a wall with a sloped top.
 
-    These fill the vertical triangular gap between the top of the supporting
-    walls (v_anchor) and the gable ridge (v_anchor + height) at one end of a
-    gable roof.  They have **no 2-D floor-plan representation**; only 3-D
-    geometry is generated.
+    Takes the parameters of an ordinary wall.  The wall is 0 high at
+    ``anchor_point`` (where the roof slope starts rising) and ``height`` high
+    at the far end of ``length`` (under the ridge).  Two half gable ends on
+    opposite slopes, one rotated by 180° against the other, close one end of
+    a gable roof.
 
-    Use the **same** anchor_point / size / height / v_anchor /
-    orientation_angle values as the matching GableRoof element so the
-    triangles slot in exactly.
+    In 2D draws a hollow rectangle with dashed edges (the wall footprint).
+    In 3D generates a prism with a right-triangle cross-section.
 
     YAML parameters:
-        anchor_point      – bottom-left of the roof footprint (= GableRoof)
-        size              – (x_size, z_size) in metres          (= GableRoof)
-        height            – ridge height above v_anchor          (= GableRoof)
-        v_anchor          – 3D Y of the wall plate  (default 2.70 m, VertInfoRoof)
-        orientation_angle – rotation in degrees (default 0)
-        color             – unused in 2D; kept for API consistency
+        anchor_point      – start of the slope (bottom-left corner of the
+                            footprint when orientation_angle = 0)
+        length            – horizontal distance from the anchor to the ridge
+        thickness         – wall thickness
+        orientation_angle – rotation in degrees around the anchor (default 0)
+        height            – rise from v_anchor to the ridge (default 2.5 m, as GableRoof)
+        v_anchor          – 3D Y of the base, i.e. top of the walls below
+                            (default 2.70 m, as GableRoof)
+        color             – 2D outline colour (default 'grey')
         label             – optional label string
         id                – optional explicit ID
+        textures          – optional per-face textures (faces front, back,
+                            right, bottom, top; see floor_planner.face_textures)
     """
 
     default_layer = 'roof'
 
+    # 2D outline style
+    EDGE_LINEWIDTH = 1.5
+    EDGE_LINESTYLE = (0, (5, 5))        # more spread dashes
+
     def __init__(
             self,
             anchor_point: tuple[float, float],
-            size: tuple[float, float],
-            height: float | None = None,
-            v_anchor: float | None = None,
+            length: float,
+            thickness: float,
             orientation_angle: float = 0,
-            color: str = '#D3D3D3',
+            color: str = 'grey',
             label: str | None = None,
             id: str | None = None,
+            v_anchor: float | None = None,
+            height: float | None = None,
+            textures: dict | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
+            orientation_angle=orientation_angle,
+            length=length,
+            thickness=thickness,
             color=color,
             label=label,
-            v_anchor=v_anchor,
-            height=height if height is not None else self._default_height(),
             id=id,
+            v_anchor=v_anchor,
+            height=height,
+            textures=textures,
         )
-        self.x_axis_size       = size[0]
-        self.z_axis_size       = size[1]
-        self.orientation_angle = orientation_angle
 
     def draw(self, ax: matplotlib.axes.Axes) -> None:
-        """No 2-D drawing — gable end panels are 3-D only."""
-        pass
+        """Draw the footprint as a hollow rectangle with dashed edges."""
+        draw_color = self.get_draw_color()
+        if draw_color is None:
+            return
+
+        patch = Rectangle(
+            self.anchor_point,
+            self.length,
+            self.thickness,
+            angle=self.orientation_angle,
+            fill=False,
+            edgecolor=draw_color,
+            linewidth=self.EDGE_LINEWIDTH,
+            linestyle=self.EDGE_LINESTYLE,
+        )
+        patch.set_zorder(self.get_zorder())
+        ax.add_patch(patch)
+
+        render_label_and_id(
+            ax,
+            self,
+            type(self).__name__,
+            self.anchor_point,
+            self.orientation_angle,
+            label_prefix="__",
+            id_prefix="__",
+        )
 
 
-class GableEndWallLeft(_GableEndBase):
+class HalfGableEnd(_HalfGableEndBase):
     """
-    Left gable end wall: opaque triangular vertical panel at the left end of
-    a gable roof (x = 0 when ridge runs along X, z = 0 when along Z).
+    Half gable end wall: opaque wall with a sloped top, closing one half of
+    the end of a gable roof.
 
-    Use the same parameters as the matching GableRoof to ensure a perfect fit.
-
-    YAML type: ``gable_end_wall_left``
+    YAML type: ``half_gable_end``
     """
-    _gable_end_right = False
 
 
-class GableEndWallRight(_GableEndBase):
+class HalfGableEndGlass(_HalfGableEndBase):
     """
-    Right gable end wall: opaque triangular panel at the right end.
+    Half gable end glass: transparent variant of ``HalfGableEnd`` for glazed
+    gable ends or winter gardens.
 
-    YAML type: ``gable_end_wall_right``
+    YAML type: ``half_gable_end_glass``
     """
-    _gable_end_right = True
-
-
-class GableEndGlassLeft(_GableEndBase):
-    """
-    Left gable end glass panel: transparent triangular panel at the left end
-    of a gable roof — for glazed gable ends or winter gardens.
-
-    YAML type: ``gable_end_glass_left``
-    """
-    _gable_end_right = False
-
-
-class GableEndGlassRight(_GableEndBase):
-    """
-    Right gable end glass panel: transparent triangular panel at the right end.
-
-    YAML type: ``gable_end_glass_right``
-    """
-    _gable_end_right = True

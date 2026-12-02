@@ -4,9 +4,9 @@ PYSRC += $(wildcard floor_planner/elements/*.py)
 PYSRC += $(wildcard floor_planner/elements/landscaping/*.py)
 PYSRC += $(wildcard floor_planner/elements/foundation/*.py)
 
-.PHONY: all clean room_templates group_templates elements furniture simple landscaping extras tests roofs glass_structures check check-fast
+.PHONY: all clean room_templates group_templates includes elements furniture simple landscaping extras tests roofs glass_structures check check-fast
 
-all: room_templates group_templates elements furniture simple landscaping roofs glass_structures
+all: room_templates group_templates includes elements furniture simple landscaping roofs glass_structures
 
 # ==========================================
 
@@ -49,6 +49,17 @@ $(GROUP_TEMPLATES_ROOT)/group_template_demo/output/group_template_demo.png: $(GR
 	$(PYTHON) -m floor_planner -c $<
 
 $(GROUP_TEMPLATES_ROOT)/repeat_demo/output/repeat_demo.png: $(GROUP_TEMPLATES_ROOT)/repeat_demo/project_main.yml $(PYSRC)
+	@echo "Processing $<"
+	$(PYTHON) -m floor_planner -c $<
+
+# INCLUDES
+# --------
+INCLUDES_ROOT = examples/templates/includes_demo
+INCLUDES_PNG = $(INCLUDES_ROOT)/output/includes_demo.png
+
+includes: $(INCLUDES_PNG)
+
+$(INCLUDES_PNG): $(INCLUDES_ROOT)/project_main.yml $(wildcard $(INCLUDES_ROOT)/*/*.yml) $(PYSRC)
 	@echo "Processing $<"
 	$(PYTHON) -m floor_planner -c $<
 

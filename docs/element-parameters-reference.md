@@ -13,25 +13,26 @@ Parameter reference for the YAML element types of floor_planner, except landscap
 8. [Room Surfaces (Floor & Ceiling)](#room-surfaces-floor--ceiling)
 9. [Groups](#groups)
 10. [Group Templates](#group-templates)
-11. [Roofs](#roofs)
-12. [Furniture - Storage](#furniture---storage)
-13. [Furniture - Beds](#furniture---beds)
-14. [Furniture - Appliances](#furniture---appliances)
-15. [Furniture - Bathroom](#furniture---bathroom)
-16. [Furniture - General](#furniture---general)
-17. [Furniture - Decorations](#furniture---decorations)
-18. [Devices](#devices)
-19. [External Models - Common](#external-models---common)
-20. [External Models - Windows and Doors](#external-models---windows-and-doors)
-21. [External Models - Furniture](#external-models---furniture)
-22. [External Models - Vegetation](#external-models---vegetation)
-23. [Composite Elements](#composite-elements)
-24. [Glass Structures](#glass-structures)
-25. [Common Parameter Notes](#common-parameter-notes)
-26. [Vertical Positioning (v_anchor and height)](#vertical-positioning-v_anchor-and-height)
-27. [3D Visualization Parameters](#3d-visualization-parameters)
-28. [Floor Plan v_anchor (3D Elevation)](#floor-plan-v_anchor-3d-elevation)
-29. [Floor Plan Layers](#floor-plan-layers)
+11. [Includes](#includes)
+12. [Roofs](#roofs)
+13. [Furniture - Storage](#furniture---storage)
+14. [Furniture - Beds](#furniture---beds)
+15. [Furniture - Appliances](#furniture---appliances)
+16. [Furniture - Bathroom](#furniture---bathroom)
+17. [Furniture - General](#furniture---general)
+18. [Furniture - Decorations](#furniture---decorations)
+19. [Devices](#devices)
+20. [External Models - Common](#external-models---common)
+21. [External Models - Windows and Doors](#external-models---windows-and-doors)
+22. [External Models - Furniture](#external-models---furniture)
+23. [External Models - Vegetation](#external-models---vegetation)
+24. [Composite Elements](#composite-elements)
+25. [Glass Structures](#glass-structures)
+26. [Common Parameter Notes](#common-parameter-notes)
+27. [Vertical Positioning (v_anchor and height)](#vertical-positioning-v_anchor-and-height)
+28. [3D Visualization Parameters](#3d-visualization-parameters)
+29. [Floor Plan v_anchor (3D Elevation)](#floor-plan-v_anchor-3d-elevation)
+30. [Floor Plan Layers](#floor-plan-layers)
 
 ---
 
@@ -50,6 +51,8 @@ Straight wall without dimensions. For corners of acute or obtuse angles, conside
 - `color`: str = 'black' - color to use for drawing the wall
 - `label`: str | None = None - optional label for the element
 - `room_edge`: bool = False - if True, this wall forms the boundary of a room (used for room validation and calculations)
+- `v_anchor`: float | None = None - vertical anchor; default from `options.Wall.v_anchor` (see [vertical defaults](#defaults-from-the-options)), else 0.01 m
+- `height`: float | None = None - wall height; default from `options.Wall.height`, else 2.7 m
 - `textures`: dict | None = None - per-face textures and lighting for the 3D export (see [textures](#textures-per-face-textures-box-elements)); walls also read the extra faces `inside_left`, `inside_right`, `inside_top`, `inside_bottom` (reveals of embedded doors/windows)
 
 ### Wall
@@ -65,6 +68,7 @@ Wall with dimensions. Same as WallND, but includes a dimension arrow from the an
 - `color`: str = 'black' - color to use for drawing the wall
 - `label`: str | None = None - optional label for the element
 - `room_edge`: bool = False - if True, this wall forms the boundary of a room
+- `v_anchor`, `height`: as for WallND
 - `textures`: dict | None = None - per-face textures and lighting for the 3D export (see [textures](#textures-per-face-textures-box-elements)); walls also read the extra faces `inside_left`, `inside_right`, `inside_top`, `inside_bottom` (reveals of embedded doors/windows)
 
 ### Window
@@ -86,7 +90,7 @@ Window in a wall.
 ## Doors
 
 ### Door
-Single door, either hinged (swinging) or sliding.
+Single door: hinged (swinging), sliding or garage (up-and-over).
 
 **YAML type:** `door`
 
@@ -96,12 +100,12 @@ Single door, either hinged (swinging) or sliding.
 - `door_width`: float - width of the door itself (in meters)
 - `thickness`: float - thickness of the door (in meters)
 - `orientation_angle`: float = 0 - angle (in degrees) that specifies orientation of the doorway
-- `to_the_right`: bool = False - binary indicator whether the door opens to the right if someone looks at it from the hinges point along the doorway; for `door_type: sliding` it sets the slide direction (True = towards +X of the doorway, False = towards -X)
+- `to_the_right`: bool = False - binary indicator whether the door opens to the right if someone looks at it from the hinges point along the doorway; for `door_type: sliding` it sets the slide direction (True = towards +X of the doorway, False = towards -X); ignored by `door_type: garage`
 - `color`: str = 'black' - color to use for drawing the door
-- `hinges_point`: float = 0.95 - relative position of the hinges across the door thickness (0.0 = start, 1.0 = end, 0.5 = middle); for a sliding door it sets the depth of the panel within the thickness
+- `hinges_point`: float = 0.95 - relative position of the hinges across the door thickness (0.0 = start, 1.0 = end, 0.5 = middle); for a sliding or garage door it sets the depth of the panel within the thickness
 - `opening_outside`: bool = False - if True, door opens outward (hinge/panel depth becomes `1 - hinges_point`); if False, door opens inward
 - `label`: str | None = None - optional label for the element
-- `door_type`: str = 'hinged' - `'hinged'` (swinging door with opening arc; 3D rotation animation) or `'sliding'` (2D: closed panel, dashed open position and slide-direction arrow; 3D slide animation by `door_width`); any other value raises `ValueError`
+- `door_type`: str = 'hinged' - `'hinged'` (swinging door with opening arc; 3D rotation animation) or `'sliding'` (2D: closed panel, dashed open position and slide-direction arrow; 3D slide animation by `door_width`) or `'garage'` (2D: drawn like a window – a hollow rectangle across the opening; 3D: the panel shrinks upwards towards its fixed top edge, translating up by `height × 0.9` while scaling its height to 10 %, which looks like a folding garage door); wall openings are cut the same way for every type; any other value raises `ValueError`
 - `wing_thickness`: float | None = None - thickness of the door wing (panel) in meters, used only in 3D; must be greater than 0 and not greater than `thickness`. The wing sits at depth `(thickness - wing_thickness) × hinges depth` inside the doorway and swings around its own face. If not set, the wing fills the whole `thickness`
 
 ---
@@ -231,6 +235,34 @@ Dimension arrow.
 - `color`: str = 'black' - color to use for drawing the arrow and its annotation
 - `label`: str | None = None - optional label for the element
 
+### PointingArrow
+Arrow pointing at a spot of the floor plan, with a text description. A single tip points at `anchor_point`; after `length` (the break point) the line continues as a description line at `description_line_angle`, joined with a round joint. `text` is centered on the description line, rotated with it and placed on top of it; for lines heading left (angles in (90°, 270°]) the text is turned by 180° so it is never upside down. Not exported to 3D, and not affected by `embedded_dimensions`.
+
+**YAML type:** `pointing_arrow`
+
+**Parameters:**
+- `anchor_point`: tuple[float, float] - coordinates (in meters) of the pointed spot (the arrow tip)
+- `length`: float - length of the arrow from its tip to the break point (in meters); a negative value points it the opposite way
+- `text`: str - description text, centered on top of the description line; accepts `{var}` references with an optional format, e.g. `text: "gas meter ({meter_no})"` or `text: "{area:.2f} m²"`
+- `orientation_angle`: float = 0 - angle (in degrees) between X-axis and the direction from the tip to the break point, counterclockwise
+- `description_line_angle`: float = 0 - angle (in degrees) between X-axis and the description line, counterclockwise from the break point; 0 = horizontal, going right, 180 = horizontal, going left
+- `descr_length`: float = min(0.5, |length| / 4) - length of the description line (in meters)
+- `width`: float = 0.01 - width of lines (in meters before scaling)
+- `tip_length`: float = 0.1 - length of the arrow tip (in meters before scaling)
+- `font_size`: int = 10 - font size
+- `color`: str = 'black' - color to use for drawing the arrow and its text
+- `label`: str | None = None - optional label for the element
+
+```yaml
+- type: pointing_arrow
+  anchor_point: [3.2, 1.5]
+  length: 1.0
+  orientation_angle: 45
+  description_line_angle: 0   # default: horizontal
+  descr_length: 0.8
+  text: "gas meter"
+```
+
 ### TextBox
 Text box.
 
@@ -302,6 +334,7 @@ Room defined by 4 walls forming a rectangle, with optional other elements. A roo
 - `purpose`: str | None = None - optional purpose (e.g. living space, outdoor, storage); the `report` area list groups labeled rooms by `purpose` under the heading "`<purpose>` room areas:" (rooms without a purpose go under "Other"), each group with its own total
 - `vars`: dict = {} - scoped variables (alias: `constants`), same rules as for [Group](#group)
 - `embedded_dimensions`: bool = True - if `false`, `dimension_arrow` elements defined within the room (including nested groups/rooms) are not rendered; same rules as for [Group](#group). Does not affect the `dimensions` display option below
+- `id`, `macros`, `force_macros`, `include`, `macro` as for [Group](#group). Any other key (also `layer`, `from_template`, `repeat_count`, `repeat_next`) is an error naming the room and, when one is close, the key probably meant
 
 **Display options** (`default_options.Room` or per-floor-plan `options.Room`):
 - `label_color`: str - color of the room label
@@ -311,7 +344,7 @@ Room defined by 4 walls forming a rectangle, with optional other elements. A roo
 - `outer_corner_label_color`: str - color for outer corner coordinate labels
 - `embedded_dimensions`: bool = True - default for the `embedded_dimensions` parameter of every room on the floor plan; a value set on the room itself wins
 
-**Floor plan report** (`report` key of a floor plan): `anchor_point`, `areas` (list labeled room inner areas), `total_area` (sum per purpose group), `notes` (list of strings), `fontsize` = 11.
+**Floor plan report** (`report` key of a floor plan): `anchor_point`, `areas` (list labeled room inner areas), `roof_areas` (list labeled roofs: `<label>: <footprint>m²/<slope>m² <pitch>°`, 0.01 m² and 0.1°, in their own columns after the room columns, grouped by the roof's `purpose`), `total_area` (per column: the sum of the room areas; for roofs the total slope area and the footprint for each pitch in use), `notes` (list of strings), `fontsize` = 11.
 
 **Note:** `from_template` is not supported for `room` (only `group` applies templates).
 
@@ -327,8 +360,8 @@ Room floor plane. Spans the full interior of the room at floor level.
 **YAML type:** `floor`
 
 **Parameters (all optional):**
-- `v_anchor`: float | None = None — override vertical anchor; default is `VertInfoFloors` = 0.0 m
-- `height`: float | None = None — override slab thickness; default is 0.02 m
+- `v_anchor`: float | None = None — override vertical anchor; default from `options.Floor.v_anchor` (see [vertical defaults](#defaults-from-the-options)), else `VertInfoFloors` = 0.0 m
+- `height`: float | None = None — override slab thickness; default from `options.Floor.height`, else 0.02 m
 - `label`: str | None = None — optional label
 - `id`: str | None = None — optional explicit ID
 - `textures`: dict | None = None — per-face textures and lighting (3D export), see [textures](#textures-per-face-textures-box-elements)
@@ -353,8 +386,8 @@ Room ceiling plane. Spans the full interior of the room at ceiling level.
 **YAML type:** `ceiling`
 
 **Parameters (all optional):**
-- `v_anchor`: float | None = None — override vertical anchor; default is `VertInfoCeilingSurface` = 2.69 m
-- `height`: float | None = None — override slab thickness; default is 0.01 m
+- `v_anchor`: float | None = None — override vertical anchor; default from `options.Ceiling.v_anchor` (see [vertical defaults](#defaults-from-the-options)), else `VertInfoCeilingSurface` = 2.69 m
+- `height`: float | None = None — override slab thickness; default from `options.Ceiling.height`, else 0.01 m
 - `label`: str | None = None — optional label
 - `id`: str | None = None — optional explicit ID
 - `textures`: dict | None = None — per-face textures and lighting (3D export), see [textures](#textures-per-face-textures-box-elements)
@@ -395,6 +428,8 @@ A lightweight container that positions child elements relative to a shared `anch
 - `embedded_dimensions`: bool = True — if `false`, `dimension_arrow` elements defined within the group are not rendered (they are skipped when the group is built). Applies to nested groups and rooms too: a nested container cannot set it back to `true`, but a nested container may set it to `false` while its parent keeps its own arrows. Can also be set in a template and overridden by the instance. When the group does not set it, the default comes from the floor plan option `options.Group.embedded_dimensions` (or `default_options.Group`), then `true`. `options.Group` applies to groups only; rooms use `options.Room`
 - `repeat_count`: int | str = 1 — how many times the group's elements are created: a whole number ≥ 0, a variable or an expression (`5`, `n`, `n - 1`; `5.0` is accepted). Evaluated once, after `vars`. `0` creates nothing, so a count taken from a `0`/`1` variable works as a condition. Limit: 10 000 per group. See [Repetition](#repetition)
 - `repeat_next`: dict = {} — `variable: expression` pairs giving the values of the group's own `vars` for the next iteration; see [Repetition](#repetition)
+- `id`: str | None = None — explicit ID (default: generated from the class name and label); `macros`, `force_macros`, `include`, `macro`: see [Includes](#includes)
+- **Any other key is an error** naming the group (or the group template holding it) and, when one is close, the key probably meant: `force_macro` → "did you mean 'force_macros'?". A `layer` key is an error too: a container has no layer; put its elements on one with a forced macro `{layer: name}`
 
 **Merge rules when `from_template` is used:**
 - template `vars` supply defaults; instance `vars` override them
@@ -485,7 +520,7 @@ Group templates are reusable group blueprints.  They are **never instantiated di
 
 Templates can be defined in two places:
 - the top-level `group_templates` key of the main config;
-- a `group_templates` key inside an external file referenced from `reusable_elements` (dict format with optional `group_templates` and `elements` keys). On a name collision, a file template overrides the main-config one.
+- a `group_templates` key inside an external file referenced from `reusable_elements` or included with `type: <file>.yml` (dict format with optional `group_templates` and `elements` keys; see [Includes](#includes)). On a name collision, a file template overrides the main-config one.
 
 Templates cannot be defined inside element lists.
 
@@ -574,6 +609,140 @@ floor_plans:
 
 ---
 
+## Includes
+
+An element entry whose `type` is a path to a YAML file (ending `.yml` or `.yaml`) is replaced by the elements of that file, in place and in order:
+
+```yaml
+elements:
+  - type: wall
+    ...
+  - type: rooms/kitchen.yml          # relative to the folder of this file
+  - type: /home/me/common/dims.yml   # absolute (~ is expanded too)
+```
+
+- **Where:** in any element list: a floor plan's `elements`, a `group`, a `room` (walls, windows, `floor` / `ceiling`, ...), a repeating group, a group template, inline `reusable_elements` and the files of `reusable_elements`.
+- **Variables:** includes are expanded when the YAML is loaded, before variables are resolved, so the included elements use the variables visible where they land: the global `vars` and the `vars` of every enclosing group or room, including the current values of a repetition. The same file included in two groups with different `vars` gives different results.
+- **The included file** holds a list of elements, or a mapping with `elements` (a list) and optionally `group_templates` (registered like those of [reusable element files](#defining-templates)). An empty file adds nothing. A file of the form `- type: group ...` adds a sub-group.
+- **Nesting:** an included file can include other files; its paths are relative to its own folder.
+- **The same file** can be included any number of times, in one or several parents. A file that includes itself, directly or through other files, is an error naming the chain (`a.yml -> b.yml -> a.yml`).
+- **No other keys** on the include entry (`vars`, `anchor_point`, `label`, `repeat_count`, ... are errors). To give included elements variables, an offset or a repetition, put the include in a group:
+
+```yaml
+- type: group
+  anchor_point: [5, 0]
+  vars: {okap: 0.7}
+  elements:
+    - type: roof/west_wing.yml   # uses okap
+```
+
+- **Names:** explicit `id`s and `label`s of a file included twice are repeated as written (inside a repeating group they get `_i<N>` as usual).
+- **Textures** named in included files are also searched relative to the folders of the included files.
+
+### Including variables
+
+`vars` (the global `vars`, and those of a `group`, `room` or group template) may be a list of variable files and mappings, merged in order:
+
+```yaml
+vars:
+  - common/sizes.yml      # variable file, relative to this file (or absolute)
+  - wall_t: 0.2           # local values: may override and use the file's
+    room_d: 4
+```
+
+- `vars: common/sizes.yml` is short for a list with one file.
+- **The variable file** is a mapping `name: value`, or the same written as a `vars:` section, or a list of variable files and mappings (so variable files can include other variable files, relative to their own folder). An empty file adds nothing.
+- **Repeated names:** the later entry wins, silently when it is the parent's own mapping (that is the point: common values, local changes). An overridden variable keeps its position, so variables after it that are computed from it use the new value. A *file* redefining a name set by an earlier entry prints a warning.
+- **Scopes** stay as they are: variables included into a group or room are that container's own and shadow outer ones inside it.
+- **Global vars** are taken as written, as without includes (they are not evaluated as expressions), so keep values in files used as global vars plain numbers or strings.
+- Circular includes are errors, as for elements.
+
+### Including parameters
+
+Any mapping (an element, a group, a room, a template, the settings file itself) may take parameters from files with the `include` key: a file name or a list of them.
+
+```yaml
+- type: gable_roof
+  anchor_point: [0, 0]
+  size: [8, 6]
+  include: common/roof_style.yml    # e.g. textures, inner_height, roof_thickness, v_anchor
+  label: W
+```
+
+```yaml
+# common/roof_style.yml
+inner_height: 0
+textures:
+  underside:
+    texture: surface/white-grayish-plain.jpg
+    diffuse: [1.15, 1.15, 1.18]
+```
+
+- **Defaults:** the included parameters are defaults: the mapping's own keys win, wherever `include` stands among them. With a list of files, a later file wins over an earlier one.
+- **Merging:** nested mappings (e.g. `textures`, or one face within it) are merged key by key, so the element can change only `textures.underside.diffuse` and keep the file's `texture`. Lists (`size`, `anchor_point`, `elements`, ...) and other values are replaced as a whole. `vars` are merged like a `vars` list: the file's first, then the mapping's own (which win).
+- **Values** are taken as written and resolved where they land, so they may use the variables visible there (`v_anchor: ceiling_h + wieniec_h`).
+- **The parameter file** holds a mapping; it may include other parameter files (`include`), variable files and elements, relative to its own folder. It may even supply `type`. An empty file adds nothing. Circular includes are errors.
+
+### Macros
+
+A macro is a named set of parameters, defined in a `group`, a `room` or a group template (`macros`) and used with the `macro` key (a name or a list of names):
+
+```yaml
+- type: group
+  label: DACH
+  macros:
+    roof:
+      v_anchor: wysokosc_sufitu + g_wysokosc_wieniec
+      height: g_wysokosc_dachu
+    flat_ceiling:
+      macro: roof                   # a macro may use macros
+      inner_height: 0
+      textures:
+        underside: {texture: surface/white-grayish-plain.jpg, diffuse: [1.15, 1.15, 1.18]}
+  elements:
+    - type: gable_roof
+      macro: flat_ceiling           # or a list: [roof, other]
+      anchor_point: [0, 0]
+      size: [8, 6]
+```
+
+- **Use:** a macro inserts its parameters like an [`include` file](#including-parameters): they are defaults (the mapping's own keys win; with a list of macros a later one wins), nested mappings (`textures`) merge key by key, lists and other values are replaced, `vars` combine. The values are resolved where they land, with the variables visible there.
+- **Precedence** on one mapping: `include` files, then macros, then its own keys.
+- **Scope:** a macro is visible in its container and everything inside it: elements, nested groups and rooms, element includes landing there, and the container's own `macro` key. A nested container's macro of the same name overrides the outer one inside it (and may be based on it: `dim: {macro: dim, color: orange}`).
+- **Not global:** `macros` at the top of the settings or in a floor plan is an error; wrap the elements in a group. Macros of a group do not reach group templates used inside it (`from_template`): a template sees only its own `macros`.
+- **A macro body** may use the macros visible where it is defined: outer ones and those defined before it in the same section; and `include` files (relative to the file defining the macro).
+- **Macro files:** `macros` may be a file name or a list of macro files and mappings, merged like [`vars`](#including-variables): a later entry wins and keeps the position of the earlier one (macros after it that use it get the new one); a *file* redefining a name of an earlier entry prints a warning. A macro file is a mapping `name: parameters`, the same written as a `macros:` section, or a list of macro files and mappings.
+- **Errors:** an unknown macro name lists the macros visible there. A parameter the element does not take (for example `draw_edge_a` from a macro used on an octant) is an error naming the element and the parameter. Unused macros are not reported.
+
+#### Forced macros
+
+A container can add macros to all its elements without writing `macro` on each of them, with `force_macros`: a mapping of visible macro names to the element types they apply to (one type, a list of types, or nothing for every element). A list of names or one name is short for "every element":
+
+```yaml
+- type: room
+  label: ŁAZIENKA
+  macros:
+    sciana: {color: orange, room_edge: true}
+    wymiar: {font_size: 8, tip_length: 0.1}
+  force_macros:
+    sciana: [wall, wallnd]          # only on these types
+    wymiar: dimension_arrow
+  elements:
+    - type: wall                    # gets color and room_edge
+      ...
+    - type: dimension_arrow         # gets font_size and tip_length
+      ...
+    - type: toilet                  # gets nothing
+```
+
+- **Reach:** everything inside the container, including the elements of nested groups and rooms (and their floor / ceiling), of element includes landing there and of `include` parameter files. Never the nested containers themselves (give them `macro`). An inner container adds its own `force_macros` to the outer ones. Like macros, forced macros do not reach the elements of a group template used inside (`from_template`); a template's own `force_macros` covers its own elements only.
+- **Precedence** on an element: `include` files, then forced macros (outer first, later wins), then the element's own `macro`, then its own keys. An element overrides a forced value simply by writing the key.
+- **The type filter** is needed in mixed containers: a forced parameter the element does not take is the same error as for `macro`. Type names are not checked against the registry; a misspelt type matches nothing.
+- **Errors:** an unknown macro name, `force_macros` outside a group, room or template, a type filter that is not a type or list of types, or one that names `group` or `room`.
+
+Example of all the includes and macros: `examples/templates/includes_demo/project_main.yml`.
+
+
 ## Roofs
 
 Roof elements are drawn in 2D as dashed footprint outlines (dotted lines show eave extensions) and generate proper sloped geometry in 3D. Default vertical level is `VertInfoRoof`: `v_anchor` = 2.70 m (top of walls), `height` = 2.5 m.
@@ -586,14 +755,23 @@ Roof elements are drawn in 2D as dashed footprint outlines (dotted lines show ea
 - `orientation_angle`: float = 0 - rotation in degrees around `anchor_point` (for `gable_roof` default is None, see below)
 - `color`: str = '#8B4513' - outline color in 2D; `'invisible'` hides it
 - `label`: str | None = None - optional label, drawn at the footprint centre
-- `roof_thickness`: float = 0.4 - thickness (vertical offset) of the roof shell in 3D (not for gable ends)
+- `purpose`: str | None = None - groups the roof in the floor plan [`report`](#room) (`roof_areas`), like a room's `purpose`; roofs without one are listed under "Other roof areas:" (not for half gable ends)
+- `roof_thickness`: float = 0.4 - thickness (vertical offset) of the roof shell in 3D (not for half gable ends)
+- `inner_height`: float | None = None - 3D only: rise of the underside (ceiling) plane above `v_anchor`, measured like `height` (for internal octants: valley to eave); None = `height`, i.e. the underside parallel to the outer surface. The underside and the outer surface both start at the eave line (the outer one `roof_thickness` higher), so only the angle of the underside changes: lower than `height` for a scissor truss (the shell is `height + roof_thickness - inner_height` thick at the ridge), `0` for a flat ceiling. Any value is accepted (also negative or above `height + roof_thickness`, where the underside crosses the outer surface). With an eave extension the underside bends at the eave line of the footprint: the bottom of the overhang runs at the angle of the roof (parallel to the outer surface), hanging from the underside's eave line, so the overhang keeps its thickness (`roof_thickness`; for internal octants `height + roof_thickness - inner_height`). Not for half gable ends
 - `draw_edge_a`: bool = True - draw the footprint edge perpendicular to the ridge at local 0 (rectangular roofs)
 - `draw_edge_b`: bool = True - draw the footprint edge perpendicular to the ridge at the far end (rectangular roofs)
+- `textures`: dict | None = None - per-face textures for the 3D export; faces: the slopes of the roof type (below), `underside`, `edges`; see [Roof faces](#roofs-per-face-textures)
 
 Ridge direction for 2D drawing of rectangular roofs: along X when `orientation_angle` is given (any value) or `x_size >= z_size`; otherwise along Z.
 
+**Display options** (`default_options.Roof` or per-floor-plan `options.Roof`, for all roof types; one type can override, e.g. `options.GableRoof`):
+- `label_color`: str - color of the roof label
+- `area`: bool = False - print the roof's areas at the label point, one line below the label when one is drawn, in the style of a room's `inner_area`: `<footprint>m²/<slope>m²` (0.1 m²) over the pitch (0.1°), e.g. `60.0m²/84.9m²` and `45.0°`
+
+**Roof areas** (see [docs/features/roof-areas.md](features/roof-areas.md)): the *slope area* is the area of the roof's outer surface, the *footprint* its projection on the plan, extensions (overhangs) included, and the *pitch* follows from `footprint = slope × cos(pitch)`. They are computed from the same surface the 3D export builds, so every roof type is covered (not half gable ends, which are walls). `roof.roof_areas()` returns them (`RoofAreas`: `slope`, `footprint`, `angles`, per-face values).
+
 ### GableRoof
-Two sloping planes meeting at a ridge (no gable-end triangles; add `gable_end_*` elements for those).
+Two sloping planes meeting at a ridge (no gable-end triangles; add `half_gable_end` elements for those).
 
 **YAML type:** `gable_roof`
 
@@ -603,12 +781,16 @@ Two sloping planes meeting at a ridge (no gable-end triangles; add `gable_end_*`
 - `extension_b`: float = 0 - horizontal overhang of the "b" slope (z = z_size side / x = x_size side)
 - `draw_ridge`: bool = True - draw the ridge line in 2D
 
+**Faces for `textures`:** `slope_side_a` (the slope `extension_a` extends), `slope_side_b` (the slope `extension_b` extends), `underside`, `edges`. See the side table under [Roof faces](#roofs-per-face-textures).
+
 ### HippedRoof
 All four sides slope toward the centre; square plan gives a pyramid, rectangular plan a short ridge with hip faces at the short ends.
 
 **YAML type:** `hipped_roof`
 
 **Parameters:** common roof parameters.
+
+**Faces for `textures`:** `slope_front`, `slope_back`, `slope_left`, `slope_right` (the slope facing local −Z, +Z, −X, +X; hips included), `underside`, `edges`.
 
 ### SingleSlopeRoof
 Mono-pitch (lean-to) roof: low eave along local z = 0 at `v_anchor`, high eave along z = z_size at `v_anchor + height`. No gable end caps.
@@ -619,6 +801,8 @@ Mono-pitch (lean-to) roof: low eave along local z = 0 at `v_anchor`, high eave a
 - `extension`: float = 0 - horizontal overhang of the low eave (z < 0 side)
 - `draw_ridge`: bool = True - draw the high-eave edge in 2D
 
+**Faces for `textures`:** `slope`, `underside`, `edges`.
+
 ### HippedRoofOctantLeft / HippedRoofOctantRight
 1/8 of a pyramid: right-angle triangle in plan from the apex (`anchor_point`, high) down to the eave. With `orientation_angle` = 0 it points in +z; the edge midpoint is at (0, z_size) and the base corner at (−x_size, z_size) for left or (+x_size, z_size) for right. For a 2d×2d pyramid use `size: [d, d]`; combine 4 left + 4 right at 0/90/180/270°.
 
@@ -628,6 +812,8 @@ Mono-pitch (lean-to) roof: low eave along local z = 0 at `v_anchor`, high eave a
 - `extension`: float = 0 - horizontal eave overhang, slope angle preserved
 - `draw_long_edge`: bool = True - draw the hypotenuse (apex → corner) in 2D
 - `draw_short_edge`: bool = False - draw the leg apex → midpoint in 2D; the eave edge is always drawn
+
+**Faces for `textures`:** `slope`, `underside`, `edges`.
 
 ### HippedInternalOctantLeft / HippedInternalOctantRight
 Inverted octant for inside corners / valleys: same plan triangle as the external octant, but `anchor_point` is the low valley point (at `v_anchor`) and the eave edge is high (`v_anchor + height`). 8 pieces around one point form a drain-to-centre roof. Drawn with dash-dot lines.
@@ -640,43 +826,50 @@ Inverted octant for inside corners / valleys: same plan triangle as the external
 - `draw_short_edge`: bool = False - draw the leg valley → midpoint in 2D
 - `draw_ridge`: bool = True - draw the high edge (midpoint → corner) in 2D
 
-### GableEndWallLeft / GableEndWallRight / GableEndGlassLeft / GableEndGlassRight
-Vertical triangular panel filling the gable end of a `gable_roof`, from `v_anchor` up to the ridge at `v_anchor + height`. Wall variants are opaque, glass variants transparent. **3D only** – nothing is drawn in 2D. Use the same `anchor_point`, `size`, `height`, `v_anchor` and `orientation_angle` as the matching `gable_roof`. The end is chosen by size: if `x_size >= z_size`, left is at local x = 0 and right at x = x_size; otherwise left is at z = 0 and right at z = z_size.
+**Faces for `textures`:** `slope`, `underside`, `edges`.
 
-**YAML type:** `gable_end_wall_left`, `gable_end_wall_right`, `gable_end_glass_left`, `gable_end_glass_right`
+### HalfGableEnd / HalfGableEndGlass
+Half of the triangular wall that closes the end of a `gable_roof`: a wall with a sloped top. It is 0 high at `anchor_point` (where the roof slope starts rising) and `height` high at the far end of `length` (under the ridge). Two half gable ends on opposite slopes, one rotated by 180° against the other, close one end of the roof. `half_gable_end` is opaque, `half_gable_end_glass` transparent. In 2D the footprint is drawn as a hollow rectangle with dashed edges; in 3D it is a prism with a right-triangle cross-section.
 
-**Parameters:** `anchor_point`, `size`, `height`, `v_anchor`, `orientation_angle` (= 0), `label` as in common roof parameters, plus:
-- `color`: str = '#D3D3D3' - panel color (no 2D drawing)
+**YAML type:** `half_gable_end`, `half_gable_end_glass`
 
-**Example** (adapted from `examples/roofs/roofs_demo.yml`):
+**Parameters** (as `wall`, without `room_edge`):
+- `anchor_point`: tuple[float, float] - start of the slope; bottom-left corner of the footprint if `orientation_angle == 0`
+- `length`: float - horizontal distance from the anchor to the ridge (half of the roof span)
+- `thickness`: float - wall thickness
+- `orientation_angle`: float = 0 - rotation in degrees around `anchor_point`
+- `height`: float | None = None - rise from `v_anchor` to the ridge; default 2.5 m (as `gable_roof`)
+- `v_anchor`: float | None = None - 3D height of the base (top of the walls below); default 2.70 m (as `gable_roof`)
+- `color`: str = 'grey' - 2D outline color; `'invisible'` hides it
+- `label`, `id` - as for `wall` (drawn when `label_color` / `id_color` is set under `HalfGableEnd` or `HalfGableEndGlass` in the options)
+- `textures` - per-face textures (see [textures](#textures-per-face-textures-box-elements)); faces: `front`, `back` (the triangles), `right` (the rectangle under the ridge), `bottom`, `top` (the slope)
+
+Use the roof's `v_anchor` and `height`. With the ridge of a 10 × 6 m roof along X (`orientation_angle: 0`), its ends are at x = 0 and x = 10, and the slopes rise along y. Turning a wall by 180° also moves its thickness to the other side of the anchor line, so the second half is anchored `thickness` further in.
+
+**Example** (from `examples/roofs/roofs_demo.yml`, rotated roof with the ridge along Y at x = 33):
 ```yaml
 - type: gable_roof
-  anchor_point: [1, 44]
+  anchor_point: [36, 44]
   size: [10, 6]
   height: 3.0
   v_anchor: 2.7
-  extension_a: 0.8
-  extension_b: 0.8
-  label: 'Gable + walls'
+  orientation_angle: 90
 
-- type: gable_end_wall_left
-  anchor_point: [1, 44]
-  size: [10, 6]
-  height: 3.0
-  v_anchor: 2.7
-  color: '#D0CCC8'
-
-- type: gable_end_glass_right
-  anchor_point: [1, 44]
-  size: [10, 6]
+# End at y = 44: one half on each slope
+- type: half_gable_end
+  anchor_point: [30, 44]
+  length: 3
+  thickness: 0.2
   height: 3.0
   v_anchor: 2.7
 
-- type: single_slope_roof
-  anchor_point: [26, 20]
-  size: [8, 6]
-  height: 2.5
-  extension: 0.8
+- type: half_gable_end
+  anchor_point: [36, 44.2]
+  length: 3
+  thickness: 0.2
+  orientation_angle: 180
+  height: 3.0
+  v_anchor: 2.7
 ```
 
 ---
@@ -1090,8 +1283,8 @@ All elements listed here have `_requires_external_model = True`: if no model is 
 - `label`: str | None = None - optional label for the element
 - `id`: str | None = None - explicit ID; generated when omitted
 - `v_anchor`: float | None = None - 3D elevation of the base (meters); default depends on the element's vertical level
-- `texture_scale`: float | None = None - optional texture tiling scale (meters)
 - `models_dir`: str | None = None - base model directory to search instead of the package `models/` (the same subdirectories are searched inside it)
+- `textures`: dict | None = None - the doors, windows, glass panels/slopes and the fence gate only: look of the model's two parts, `frame` and `panel` (the glass, wood panel or chain-link mesh); see [textures of external models](#textures-external-models-frame-and-panel). Furniture and vegetation models take no `textures`
 
 **Note:** Some elements also set `secondary_normalization` (scale/rotation/translation) and `secondary_anchor_offset` internally to resize or flip the model. These are not YAML parameters.
 
@@ -1109,7 +1302,7 @@ Windows drawn in 2D like the standard [Window](#window), with a fixed-size exter
 | `model_window_double_160x120` | WindowDouble160x120 | 1.60 × 1.60 × 1.20 |
 | `model_window_double_160x140` | WindowDouble160x140 | 1.60 × 1.60 × 1.40 |
 
-**Parameters:** the common parameters, plus:
+**Parameters:** the common parameters (including `textures` with the faces `frame` and `panel`, the glass), plus:
 - `overall_thickness`: float - total window/wall depth (meters), used for 2D drawing
 - `single_line_thickness`: float = -1 - glazing line thickness in 2D; defaults to `overall_thickness / 10` if ≤ 0
 - `color`: str = 'black' - 2D drawing color
@@ -1135,7 +1328,8 @@ Drawn in 2D like a [Door](#door). In 3D it uses a fixed 0.9 × 2.1 m model (fram
 - `color`: str = 'black' - 2D drawing color
 - `hinges_point`: float = 0.95 - relative hinge depth along the thickness (0-1)
 - `opening_outside`: bool = False - door opens outward
-- `door_type`: str = 'hinged' - `'hinged'` or `'sliding'` (2D drawing)
+- `door_type`: str = 'hinged' - `'hinged'`, `'sliding'` or `'garage'` (2D drawing and 3D animation; `'garage'` assumes the 2.1 m model height)
+- `textures`: dict | None = None - look of the model's `frame` and `panel` (the glass, or the wood panel of the solid doors; for the balcony doors both the wood and the glass), see [textures of external models](#textures-external-models-frame-and-panel)
 
 ### Door variants
 These take the same parameters as BalconyDoor. Only the 3D model is different.
@@ -1146,6 +1340,7 @@ These take the same parameters as BalconyDoor. Only the 3D model is different.
 | `model_solid_door_1` | SolidDoor1 | 0.90 × 0.90 × 2.10 | solid full-height panel |
 | `model_solid_door_2` | SolidDoor2 | 0.90 × 0.90 × 2.10 | solid panel (second model) |
 | `glass_door` | GlassDoor | 0.90 × 0.90 × 2.10 | glass wing with aluminium frame (see [Glass Structures](#glass-structures)) |
+| `fence_gate` | FenceGate | 0.90 × 0.90 × 1.80 | garden gate: round bars like `fence_post` with chain-link mesh like `fence`; on the default layer (see the [landscaping guide](landscaping-guide.md#fencegate)) |
 
 ### WindowDoorDouble
 **YAML type:** `model_window_door_double`
@@ -1223,6 +1418,12 @@ Two `WindowDoor` elements placed side by side. Each child gets half of `doorway_
 - `hinges_point`: float = 0.95 - relative hinge depth (0-1)
 - `opening_outside`: bool = False - wings open outward
 - `label`: str | None = None - passed to both wings
+- `textures`: dict | None = None - passed to both wings (`frame` / `panel`)
+
+### Composite_FenceGateDouble
+**YAML type:** `composite_fence_gate_double`
+
+Two [`fence_gate`](landscaping-guide.md#fencegate) leaves side by side, built exactly like `Composite_WindowDoorDouble` (same parameters and halving of `doorway_width` / `door_width`; the left leaf hinged on the left, the right one on the right). On the default layer, like `fence`.
 
 ### Composite_WindowDouble
 **YAML type:** `composite_model_window_double`
@@ -1284,8 +1485,9 @@ A static glass wall panel with an aluminium frame, placed like a Wall. The base 
 - `color`: str = '#C8E8F4' - 2D fill color
 - `label`: str | None = None
 - `v_anchor`: float | None = None
+- `textures`: dict | None = None - look of the `frame` and the `panel` (glass), see [textures of external models](#textures-external-models-frame-and-panel)
 
-**Note:** `id` is accepted; any other parameter (e.g. `texture_scale`, `models_dir`) raises a `TypeError`.
+**Note:** `id` is accepted; any other parameter (e.g. `models_dir`) raises a `TypeError`.
 
 ### AluFrame
 **YAML type:** `alu_frame`
@@ -1365,8 +1567,9 @@ A glass greenhouse (procedural): four glass walls with a gable glass roof. In 2D
 
 ### Variables and Expressions
 - Top-level `vars:` (legacy name: `constants:`) define variables; `group`/`room` containers may define their own `vars` that override global ones
-- Numeric parameters (`anchor_point`, `length`, `thickness`, `width`, `size`, `height`, `v_anchor`, `diameter`, `radius`, `orientation_angle`, `doorway_width`, `door_width`, `overall_thickness`, `first_point`, `second_point`, `extension`, `extension_a`, `extension_b`, `roof_thickness`) accept a variable name or an arithmetic expression, e.g. `length: room_w - 2 * wall_t`
-- String parameters (`color`, `label`, `species`, `trunk_color`, `bloom_color`, `bloom_season_start`, `bloom_season_end`, `material`) accept `{var}` references, e.g. `color: {wall_clr}` or `label: "shrub ({gat_1})"`; an unknown variable raises an error
+- Numeric parameters (`anchor_point`, `length`, `thickness`, `width`, `size`, `height`, `v_anchor`, `diameter`, `radius`, `orientation_angle`, `doorway_width`, `door_width`, `overall_thickness`, `first_point`, `second_point`, `extension`, `extension_a`, `extension_b`, `roof_thickness`, `inner_height`, `descr_length`, `description_line_angle`) accept a variable name or an arithmetic expression, e.g. `length: room_w - 2 * wall_t`
+- String parameters (`color`, `label`, `species`, `trunk_color`, `bloom_color`, `bloom_season_start`, `bloom_season_end`, `material`, `text`) accept `{var}` references, e.g. `color: {wall_clr}` or `label: "shrub ({gat_1})"`; an unknown variable raises an error
+- A reference may add a Python format spec after a colon, e.g. `text: "area {area:.2f} m²"` (2 decimals), `{n:03d}` (zero-padded), `{x:.0f}`; unquoted `text: {area:.1f}` works too. A spec that does not fit the value (e.g. `.2f` on a text variable) raises an error naming the variable
 - String variables are not substituted inside arithmetic expressions
 - Inside `textures`, numeric keys (`scale_relative`, `scale_meters`, `shininess`, `opacity`, colour components) accept variables and expressions, and `texture` accepts `{var}` references
 
@@ -1381,6 +1584,7 @@ A glass greenhouse (procedural): four glass walls with a gable glass roof. In 2D
 
 ### Options
 - Per-element-type drawing options come from top-level `default_options`; a floor plan's `options` section overrides them for that floor plan only
+- The same sections set the default `v_anchor` / `height` of walls, floors and ceilings (`options.Wall`, `options.Floor`, `options.Ceiling`), see [vertical defaults](#defaults-from-the-options)
 
 ---
 
@@ -1392,9 +1596,36 @@ Every element has a `v_anchor` and a `height` attribute. They control 2D drawing
 
 | Accepts | Element types |
 |---------|---------------|
-| `v_anchor` and `height` | `wall`, `wallnd`, `window`, `door`, `floor`, `ceiling`, roofs (`gable_roof`, `hipped_roof`, `single_slope_roof`, gable-end and hipped-octant parts), `glass_panel`, `glass_slope`, `alu_frame`, `deck`, `surface`, `greenhouse`, `generic_storage`, `storage40`, `storage60`, `generic_tank` |
+| `v_anchor` and `height` | `wall`, `wallnd`, `window`, `door`, `floor`, `ceiling`, roofs (`gable_roof`, `hipped_roof`, `single_slope_roof`, hipped-octant parts), `half_gable_end`, `half_gable_end_glass`, `glass_panel`, `glass_slope`, `alu_frame`, `deck`, `surface`, `greenhouse`, `generic_storage`, `storage40`, `storage60`, `generic_tank` |
 | `v_anchor` only | `fish_tank`, `tv`, external `model_*` elements (their height is fixed by the model; passing `height` raises an error) |
 | `height` only | `basin`, `bathtub`, `fence`, `fence_post`, `fountain`, `hedge`, `retaining_wall`, `shrub`, `tree`, `raised_bed`, `garden_house`, `model_leafy_tree`, `model_leafy_shrub_1`, `model_window_single_any` |
+
+### Defaults from the options
+
+Walls, floors and ceilings usually share one `v_anchor` and `height` for a whole storey. Set them once, in `default_options.<Type>` for the project or in a floor plan's `options.<Type>` for that floor plan, instead of on every element:
+
+```yaml
+vars:
+  wall_height: 2.8
+
+default_options:
+  Wall:                        # `wall` and `wallnd`; `WallND` may override for those alone
+    height: wall_height
+  Ceiling:
+    v_anchor: wall_height      # slab resting on the walls
+    height: 0.25
+  Floor:
+    height: 0.05
+
+floor_plans:
+  - title: {text: Attic, font_size: 18}
+    options:
+      Wall: {height: wall_height - 0.5}
+      Ceiling: {v_anchor: wall_height - 0.5}
+    elements: ...
+```
+
+Precedence, per element and per key: the element's own `v_anchor` / `height` → the floor plan's `options.<Type>` → `default_options.<Type>` → the class default from the tables below. The values may be numbers or expressions of the project's `vars`; anything else (an unknown variable, a string) is an error naming the key, e.g. `floor_plans[1].options.Wall.height: expected a number`. The options apply to `wall`, `wallnd`, `floor` and `ceiling` only; on other types these keys are ignored like any unknown option. Example: `examples/3d_visualization/vertical_defaults_demo.yml`.
 
 ### v_anchor (Vertical Anchor)
 
@@ -1414,7 +1645,7 @@ Every element has a `v_anchor` and a `height` attribute. They control 2D drawing
 | `VertInfoLvl00` | -0.01 | – | `lawn`, `garden_path` |
 | `VertInfoFloors` | 0.00 | 0.02 | `floor` |
 | `VertInfoLvl01` | 0.01 | – | walls, `fence`, `fence_post`, `retaining_wall`, `hedge`, `shrub`, `tree`, `deck`, `surface`, `greenhouse`, `gazebo`, pools, `fountain`, `glass_panel`, `alu_frame` |
-| `VertInfoDoor` | 0.02 | 2.1 | `door`, `glass_door`, `solid_glass_door`, `model_balcony_door`, `model_window_door(_double)`, `model_solid_door_1/2` |
+| `VertInfoDoor` | 0.02 | 2.1 | `door`, `glass_door`, `solid_glass_door`, `model_balcony_door`, `model_window_door(_double)`, `model_solid_door_1/2`, `fence_gate` |
 | `VertInfoLvl03` | 0.03 | – | furniture, appliances, bathroom fixtures, beds, `tabletop`, `fish_tank`, `generic_tank` |
 | `VertInfoLvl04` | 0.04 | – | `generic_storage`, `storage40`, `storage60`, `tv` |
 | `VertInfoOutlets` | 0.30 | 0.08 | `power_outlet` |
@@ -1511,10 +1742,76 @@ The 3D model is exported only when `project.visualisation_dir` is set: each floo
 - Without an `.mtl` there is no texture and the base color is a built-in default (light grey; `wall` near white, `door` brown, `window` light blue)
 - `window`, fixed window models, `shower` and `fish_tank` always use `alphaMode: BLEND`
 - Box elements can override texture, scale and lighting per face and per element with [`textures`](#textures-per-face-textures-box-elements); the `.mtl` is then only the fallback
+- The door and window models do the same for their two parts, `frame` and `panel`, see [textures of external models](#textures-external-models-frame-and-panel)
 
 ### textures (Per-Face Textures, box elements)
 
 Box elements (all types whose 3D shape is a box: `wall`, `wallnd`, `window`, `door`, `solid_glass_door`, `floor`, `ceiling`, the furniture boxes, `fish_tank`, `ground`, `deck`, `surface`, `garden_path`, `lawn`, `hedge`, `fence`, `retaining_wall`, `pergola`, `raised_bed`, `garden_house`, `rect_pool`, `oval_pool`, …) accept a `textures` structure that sets texture, scale and lighting per face. `composite_glass_door` passes it to its glass leaf. Without `textures` an element looks as defined by its `.mtl`.
+
+#### Half gable ends
+
+`half_gable_end` and `half_gable_end_glass` accept `textures` too. They have no `left` face (the wall is 0 high at its anchor); `front` and `back` are the triangles, `right` the rectangle under the ridge and `top` the slope. `sides` applies to `front`, `back` and `right`. The texture on `top` follows the slope: with `scale_meters` it repeats along the true length of the slope.
+
+#### Roofs (per-face textures)
+
+All roof elements (`gable_roof`, `hipped_roof`, `single_slope_roof` and the four octant types) accept `textures` with these faces:
+
+| Face | Part of the roof |
+|------|------------------|
+| slopes of the type | the outer surface (seen from above): `gable_roof` `slope_side_a`, `slope_side_b`; `hipped_roof` `slope_front`, `slope_back`, `slope_left`, `slope_right`; `single_slope_roof` and octants `slope` |
+| `underside` | the inner surface (the ceiling seen from inside) |
+| `edges` | the strips that close the shell along its open edges (eaves, verges, cut edges of octants) |
+
+Groups: `slopes` = all slopes of the type; `default` = all faces. Order: slope → `slopes` → `default` → class default → `.mtl`; `underside` and `edges` → `default` → class default → `.mtl`. A face the type does not have (e.g. `slope_front` on a `gable_roof`) and `extras` are errors. The class default is `{default: {scale_meters: 3.0}}` (3 m tiles), so a roof without `textures` looks as defined by its `.mtl`.
+
+**Gable roof sides.** `slope_side_a` is the slope that `extension_a` extends, `slope_side_b` the one `extension_b` extends. With the ridge along local X (`orientation_angle` set, or `x_size >= z_size`):
+
+| `orientation_angle` | `slope_side_a` faces | `slope_side_b` faces |
+|---------------------|----------------------|----------------------|
+| 0 | down (−y): the front slope | up (+y): the back slope |
+| 90 | right (+x) | left (−x) |
+| 180 | up (+y) | down (−y) |
+| 270 | left (−x) | right (+x) |
+
+In general `slope_side_a` faces the plan direction `orientation_angle − 90°` (counter-clockwise from +x). With the ridge along local Z (no `orientation_angle` and `x_size < z_size`), `slope_side_a` faces left (−x), `slope_side_b` right (+x).
+
+**Hipped roof slopes** are named by the direction they face at `orientation_angle: 0` (`slope_front` down / −y, `slope_back` up / +y, `slope_left` −x, `slope_right` +x), for trapezoids and hip triangles alike, and turn with the element.
+
+**Texture orientation and scale.** On every face the image is upright: its bottom edge on the eave line of the roof without extensions (the lowest point of the plane, but not below `v_anchor`, or `v_anchor + roof_thickness` for the slopes), its vertical axis up the slope, not mirrored seen from outside. An eave extension continues the texture below that line, so an extended and a non-extended roof side by side show aligned textures. `scale_meters` repeats along the true length of the slope, and coplanar pieces (e.g. two octants of one pyramid face) line up. `scale_relative: r` stretches each plane of a face over its bounding rectangle, r times per axis.
+
+```yaml
+- type: gable_roof
+  anchor_point: [40, 44]
+  size: [10, 6]
+  orientation_angle: 0
+  textures:
+    slope_side_b: {texture: plain_named/gray-dark-gray-driveway.jpg, scale_meters: 1.0}
+    underside:    {texture: wood/wood93.jpg, scale_meters: 1.0}
+    edges:        {texture: null, diffuse: [0.15, 0.15, 0.15]}
+```
+
+#### Circular elements (per-face textures)
+
+The circular elements (`generic_tank`, `fence_post`, `gazebo`, `fountain`, `tree`, `shrub`) are cylinders in 3D and accept `textures` with these faces:
+
+| Face | Part of the cylinder |
+|------|----------------------|
+| `top` | the upper cap |
+| `bottom` | the lower cap |
+| `side` | the round side |
+
+`default` covers all three; there are no groups and no `extras`. Order: face → `default` → class default → `.mtl`. The class default is `{default: {scale_meters: 1.0}}` (1 m tiles), so a circular element without `textures` looks as before.
+
+The caps are textured as seen from above, over the circle's bounding square (diameter × diameter). The side is wrapped around the cylinder in one piece: U runs along the circumference, V up the side (circumference × height), with no seam. `scale_meters: m` gives one image per m metres; `scale_relative: r` repeats the image r times per axis of the face (e.g. `side: {scale_relative: 1.0}` wraps one image once around the side).
+
+```yaml
+- type: generic_tank
+  anchor_point: [2, 3]
+  textures:
+    default: {texture: surface/white-grayish-plain.jpg, shininess: 4}
+    side:    {texture: wood/wood93.jpg, scale_meters: 0.5}
+    bottom:  {texture: null, diffuse: [0.2, 0.2, 0.2]}
+```
 
 #### Vessel elements (hollow 3D shape)
 
@@ -1629,6 +1926,26 @@ elements:
 
 See `examples/3d_visualization/face_textures_demo.yml` for a complete project.
 
+### textures (External models: frame and panel)
+
+The external door and window models (`model_balcony_door`, `model_window_door`, `model_window_door_double`, `model_solid_door_1/2`, `glass_door`, `fence_gate`, the fixed-size windows, `model_window_single_any`, `glass_panel`, `alu_frame`, `glass_slope`, and the composites built from them) accept the same `textures` structure with two faces: `frame` and `panel`, the part inside the frame (glass, the wood panel of the solid doors, the chain-link mesh of the gate; for the balcony doors `panel` covers the wood panel and the glass). `default` applies to both; there are no groups and no `extras`.
+
+```yaml
+- type: model_window_door
+  anchor_point: [3.8, 4]
+  doorway_width: 1.0
+  door_width: 0.9
+  thickness: 0.3
+  textures:
+    frame: {texture: wood/wood93.jpg, scale_relative: 2}
+    panel: {opacity: 0.3, diffuse: [0.85, 0.95, 1.0]}
+```
+
+- Each part is resolved like a face of a box: the element's entry → `default` → the class default → that part's material in the model's `.mtl` → built-in. So `texture: null`, `diffuse`, `specular`, `shininess`, `opacity` (falls back to the glass's `d`) and `double_sided` work as for boxes.
+- The model's own UVs are kept: one image per face of a part, stretched, as the models look today. `scale_relative: r` repeats the image `r` times along each axis of every face (for the fence gate's mesh, whose UVs are already tiled, it multiplies the tiling). `scale_meters` is not supported (the models are stretched to the element's size by a transform, so a tile in metres is not well-defined) and raises an error.
+- Without `textures` the model's `.mtl` materials are used unchanged. Elements with the same look share one mesh.
+- Only OBJ models: `textures` on a GLB/DAE/3DS model raises an error at export.
+
 ### texture_scale (Texture Tiling, non-box elements)
 
 **Type:** `float | None`  
@@ -1637,7 +1954,7 @@ See `examples/3d_visualization/face_textures_demo.yml` for a complete project.
 Box elements use [`textures`](#textures-per-face-textures-box-elements) instead. `texture_scale` remains only for geometry that is not a box:
 
 - Sloped/roof geometry uses per-face planar UVs divided by `texture_scale` (1.0 if unset); roofs use a fixed 3.0
-- External `model_*` elements accept `texture_scale`, but keep their model's own UVs, so it has no effect there
+- External `model_*` elements do not take `texture_scale`; the door and window models take [`textures`](#textures-external-models-frame-and-panel) instead
 - Texture must be seamless/tileable for good results
 
 ---
@@ -1709,7 +2026,7 @@ floor_plans:
 - `force_color`: colour | None = None - colour for all lines, edges, fills and texts of the layer; white and transparent colours are kept
 - `alpha`: float = 1.0 - 0 to 1, multiplies the opacity of the layer
 
-A floor plan also accepts `export_3d`: bool = true; `false` skips its 3D export.
+A floor plan also accepts `export_3d`: bool = true; `false` skips its 3D export. And `disabled`: bool = false; `true` leaves the floor plan out of the run entirely (no elements are built, no 2D image or PDF page, no 3D export, nothing in the report), with the message `Floor plan '<name>' disabled in floor plan options`. Handy while working on one floor plan of a large project.
 
 Built-in layers: `construction`, `furniture`, `vegetation`, `electric`, `water`, `roof`, `default`. Each element type has one of them as default; the `layer` parameter of an element overrides it. In 3D, a wall gets openings from the doors and windows exported with it, whatever their layer. Details and the default layer of each element type: [docs/features/layers.md](features/layers.md).
 

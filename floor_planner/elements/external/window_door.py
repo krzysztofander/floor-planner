@@ -97,7 +97,8 @@ class WindowDoorDouble(BalconyDoor):
             label: str | None = None,
             id: str | None = None,
             v_anchor: float | None = None,
-            models_dir: str | None = None
+            models_dir: str | None = None,
+            textures: dict | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -112,7 +113,8 @@ class WindowDoorDouble(BalconyDoor):
             label=label,
             id=id,
             v_anchor=v_anchor,
-            models_dir=models_dir
+            models_dir=models_dir,
+            textures=textures,
         )
         _MODEL_DEPTH = 0.12
 

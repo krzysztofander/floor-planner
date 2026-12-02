@@ -62,3 +62,22 @@
   thickness: 0.12
   orientation_angle: 0
   label: "window_door_double"
+
+# Fence gate (round bars with chain-link mesh; same parameters as door)
+- type: fence_gate
+  anchor_point: [27.5, 53.0]
+  doorway_width: 1.0
+  door_width: 0.9
+  thickness: 0.12
+  orientation_angle: 0
+  to_the_right: false
+  label: "fence_gate"
+
+# Double fence gate (two fence_gate leaves)
+- type: composite_fence_gate_double
+  anchor_point: [29.5, 53.0]
+  doorway_width: 2.0
+  door_width: 1.8
+  thickness: 0.12
+  orientation_angle: 0
+  label: "fence_gate_double"

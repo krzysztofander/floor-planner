@@ -83,7 +83,7 @@ def test_box_takes_textures(type_name):
 def test_default_textures_valid(type_name):
     """Class-level `_default_textures` pass validation."""
     cls = REGISTRY[type_name]
-    FaceTextures.from_yaml(cls._default_textures, f"{cls.__name__}._default_textures")
+    FaceTextures.from_yaml(cls._default_textures, f"{cls.__name__}._default_textures", schema=cls._face_schema)
 
 
 @pytest.mark.parametrize('type_name', PROCEDURAL_3D_TYPES)

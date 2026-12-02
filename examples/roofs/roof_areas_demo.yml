@@ -1,0 +1,65 @@
+project:
+  dpi: 200
+  pdf_file: null
+  png_dir: "."
+  visualisation_dir: "3d"
+
+# Roof areas (docs/features/roof-areas.md): every roof knows its footprint
+# (projection on the plan, overhangs included), its slope area and its pitch.
+#   options.Roof.area: true   prints them on the drawing, like a room's inner_area
+#   report.roof_areas: true   lists the labeled roofs in the floor plan report,
+#                             grouped by `purpose`, with the total slope area
+#                             and the footprint per pitch (total_area: true)
+
+default_layout:
+  bottom_left_corner: [-1, -1]
+  top_right_corner: [36, 17]
+  scale_numerator: 1
+  scale_denominator: 50
+  grid_major_step: 5
+  grid_minor_step: 1
+
+default_options:
+  Roof:
+    label_color: 'black'
+    area: true                 # footprint / slope area and pitch at every roof
+
+floor_plans:
+  - title:
+      text: 'Roof_Areas_Demo'
+      font_size: 18
+    report:
+      anchor_point: [24, 15]
+      roof_areas: true         # the roof columns (after the room columns, if any)
+      total_area: true         # with totals
+    elements:
+      - type: gable_roof
+        label: 'North wing'
+        purpose: main          # groups the roof in the report; like a room's purpose
+        anchor_point: [0, 0]
+        size: [10, 6]
+        height: 3.0            # 45.0°: footprint 60.00 m², slope 84.85 m²
+      - type: single_slope_roof
+        label: 'Porch'         # no purpose: listed under "Other roof areas"
+        anchor_point: [0, 8]
+        size: [8, 6]
+        height: 2.5
+        extension: 0.5         # the overhang counts: 52.00 m² / 56.33 m², 22.6°
+      - type: hipped_roof
+        label: 'Garage'
+        purpose: main
+        anchor_point: [12, 8]
+        size: [10, 8]
+        height: 3.5            # 41.2° on all four faces: 80.00 m² / 106.30 m²
+      - type: hipped_roof_octant_right
+        label: 'Corner NE'
+        purpose: main
+        anchor_point: [15, 2]
+        size: [2.5, 2.5]
+        height: 1.75           # 35.0°: 3.12 m² / 3.81 m²
+      - type: hipped_roof_octant_left
+        purpose: main          # unlabeled: on the drawing, not in the report
+        anchor_point: [15, 2]
+        size: [2.5, 2.5]
+        height: 1.75
+        orientation_angle: 90

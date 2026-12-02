@@ -28,6 +28,7 @@ class Fountain(VertInfoLvl01, CircularElement):
             basin_color: str = '#A9A9A9',
             label: str | None = None,
             id: str | None = None,
+            textures: dict | None = None,
     ):
         """
         Initialize a Fountain instance.
@@ -48,6 +49,9 @@ class Fountain(VertInfoLvl01, CircularElement):
             optional label for the fountain
         :param id:
             optional explicit ID; if None, generated from class name and label
+        :param textures:
+            optional textures and lighting of the ``top``, ``bottom`` and ``side`` faces for the
+            3D export (see ``floor_planner.face_textures``)
         """
         super().__init__(
             anchor_point=anchor_point,
@@ -55,6 +59,7 @@ class Fountain(VertInfoLvl01, CircularElement):
             color=color,
             label=label,
             id=id,
+            textures=textures,
         )
         self.height = height
         self.style = style

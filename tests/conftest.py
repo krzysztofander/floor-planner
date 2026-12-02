@@ -31,6 +31,8 @@ SCENES = [
     'examples/templates/groups/group_east/project_main.yml',
     'examples/templates/groups/group_template_demo/project_main.yml',
     'examples/templates/groups/repeat_demo/project_main.yml',
+    # includes
+    'examples/templates/includes_demo/project_main.yml',
     # elements, furniture, simple
     'examples/elements/all_elements.yml',
     'examples/elements/furniture_demo.yml',
@@ -43,11 +45,13 @@ SCENES = [
     'examples/landscaping/site_plan_complete.yml',
     # roofs, glass structures
     'examples/roofs/roofs_demo.yml',
+    'examples/roofs/roof_areas_demo.yml',
     'examples/glass_structures/glass_demo.yml',
     # 3D visualization
     'examples/3d_visualization/simple_room.yml',
     'examples/3d_visualization/furnished_room.yml',
     'examples/3d_visualization/face_textures_demo.yml',
+    'examples/3d_visualization/vertical_defaults_demo.yml',
     # tests
     'tests/test_invisible_openings/project_main.yml',
     'tests/doors_and_windows/doors_and_windows.yml',

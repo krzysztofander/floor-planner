@@ -14,11 +14,20 @@ from typing import Optional
 import numpy as np
 
 from .element import Element
+from ..face_textures import UNSET, FaceTexturesMixin, MODEL_SCHEMA
 from ..model_metadata import ModelMetadata, load_model_metadata, find_model_metadata
 from ..transform import build_normalization_matrix, create_placement_matrix, compose_transforms
 
 
-class ExternalModelElement(Element):
+# Material names of the door / window models in ``models/`` mapped to the faces of
+# ``MODEL_SCHEMA``: the frame and the panel inside it (glass, wood panel, chain-link mesh)
+MODEL_FACE_MATERIALS = {
+    'frame_mat': 'frame', 'alu_frame_mat': 'frame', 'post_mat': 'frame',
+    'glass_mat': 'panel', 'frame_panel': 'panel', 'mesh_mat': 'panel', 'door_wood_mat': 'panel',
+}
+
+
+class ExternalModelElement(FaceTexturesMixin, Element):
     """
     Element that references an external 3D model file.
     
@@ -45,6 +54,16 @@ class ExternalModelElement(Element):
     
     # Set to True in subclass if external model is required (error if missing)
     _requires_external_model: bool = False
+
+    # ``textures`` support: the faces are the model's parts, ``frame`` and ``panel``.
+    # ``_model_faces`` maps the material names of the model's .mtl to those faces;
+    # None = the model takes no ``textures``.  The glTF exporter resolves each mapped
+    # material like a face of a procedural element (element ``textures`` -> class
+    # ``_default_textures`` -> the material's .mtl entry) and replaces its material;
+    # the model's UVs are kept (stretched, one image per face), ``scale_relative``
+    # multiplies them, ``scale_meters`` is not supported.
+    _face_schema = MODEL_SCHEMA
+    _model_faces: Optional[dict[str, str]] = None
     
     @classmethod
     def _get_default_models_dir(cls) -> Path:
@@ -95,8 +114,8 @@ class ExternalModelElement(Element):
         label: str | None = None,
         id: str | None = None,
         v_anchor: float | None = None,
-        texture_scale: float | None = None,
-        models_dir: str | Path | None = None
+        models_dir: str | Path | None = None,
+        textures: dict | None = None,
     ):
         """
         Initialize external model element.
@@ -108,12 +127,15 @@ class ExternalModelElement(Element):
             label: Optional label for the element
             id: Optional explicit ID; if None, generated automatically
             v_anchor: Vertical position / Y-coordinate (meters, default 0.0)
-            texture_scale: Optional texture tiling scale (meters)
             models_dir: Base directory for model library (default: package models dir)
+            textures: Optional ``textures`` structure (faces ``frame`` and ``panel``) of the
+                models that support it (``_model_faces``); see floor_planner.face_textures
             
         Raises:
             FileNotFoundError: If model metadata not found or required model doesn't exist
+            ValueError: If ``textures`` is invalid or the model does not take it
         """
+        self._init_model_textures(textures)
         # Store orientation and models directory before loading metadata
         self.orientation_angle = orientation_angle
         
@@ -174,7 +196,6 @@ class ExternalModelElement(Element):
             id=id,
             v_anchor=v_anchor,
             height=height,
-            texture_scale=texture_scale
         )
         
         # Store dimensions as instance attributes (read-only for external models)
@@ -182,6 +203,16 @@ class ExternalModelElement(Element):
         self.length = length
         # self.height already set by parent __init__
     
+    def _init_model_textures(self, textures: dict | None) -> None:
+        """Validate ``textures`` for this model (faces ``frame`` / ``panel``; no ``scale_meters``)."""
+        if textures is not None and self._model_faces is None:
+            raise ValueError(f"{self.__class__.__name__}: this model takes no 'textures'")
+        self._init_face_textures(textures)
+        for name, spec in (('default', self.face_textures.default), *self.face_textures.faces.items()):
+            if spec.scale_meters is not UNSET:
+                raise ValueError(f"textures.{name}: 'scale_meters' is not supported for model elements "
+                                 "(their UVs are fixed); use 'scale_relative'")
+
     def _load_model_metadata(self) -> None:
         """
         Load model metadata from .transform.json file.

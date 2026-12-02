@@ -180,7 +180,7 @@ Rooms have:
    - MTL map_Kd = name of a texture file in `textures/` (searched next to the `.mtl` first, then in `textures/`): `map_Kd wood/pear_wood.jpg` (textures can be shared between element types)
    
    **Skip textures only for:**
-   - Abstract/UI elements: `line`, `polygon`, `circle`, `dimension_arrow`, `text_box`, `room`
+   - Abstract/UI elements: `line`, `polygon`, `circle`, `dimension_arrow`, `pointing_arrow`, `text_box`, `room`
    - Elements without physical 3D representation
 
 6. **Update documentation**:

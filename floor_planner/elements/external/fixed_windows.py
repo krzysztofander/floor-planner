@@ -21,7 +21,7 @@ import matplotlib.axes
 from matplotlib.patches import Rectangle
 
 from ...utils import rotate_point, render_label_and_id, text_readability_rotation
-from ..external_models import ExternalModelElement
+from ..external_models import ExternalModelElement, MODEL_FACE_MATERIALS
 from ..vertical_levels import VertInfoWindows
 from ...options import get_element_option
 from ...options import generate_element_id
@@ -37,6 +37,7 @@ class _FixedWindow(VertInfoWindows, ExternalModelElement):
 
     default_layer = 'construction'
     _requires_external_model = True
+    _model_faces = MODEL_FACE_MATERIALS
 
     def __init__(
         self,
@@ -48,7 +49,8 @@ class _FixedWindow(VertInfoWindows, ExternalModelElement):
         label: str | None = None,
         id: str | None = None,
         v_anchor: float | None = None,
-        models_dir: str | None = None
+        models_dir: str | None = None,
+        textures: dict | None = None,
     ):
         """
         Args:
@@ -62,6 +64,8 @@ class _FixedWindow(VertInfoWindows, ExternalModelElement):
             id: Optional explicit ID; generated when omitted.
             v_anchor: Optional 3D elevation of the base (metres).
             models_dir: Optional base model directory.
+            textures: Optional look of the model's ``frame`` and ``panel`` (glass);
+                see floor_planner.face_textures.
         """
         if single_line_thickness <= 0:
             single_line_thickness = overall_thickness / 10
@@ -78,7 +82,8 @@ class _FixedWindow(VertInfoWindows, ExternalModelElement):
             label=label,
             id=id,
             v_anchor=v_anchor,
-            models_dir=models_dir
+            models_dir=models_dir,
+            textures=textures,
         )
 
         self.window2d = Window2D(self)
@@ -112,7 +117,8 @@ class WindowSingleAny(_FixedWindow):
         label: str | None = None,
         id: str | None = None,
         v_anchor: float | None = None,
-        models_dir: str | None = None
+        models_dir: str | None = None,
+        textures: dict | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -123,7 +129,8 @@ class WindowSingleAny(_FixedWindow):
             label=label,
             id=id,
             v_anchor=v_anchor,
-            models_dir=models_dir
+            models_dir=models_dir,
+            textures=textures,
         )
         self.length = length
         self.height = height
@@ -161,7 +168,8 @@ class Composite_WindowDouble(ElementBase):
             label: str | None = None,
             id: str | None = None,
             v_anchor: float | None = None,
-            models_dir: str | None = None
+            models_dir: str | None = None,
+            textures: dict | None = None,
     ):
         super().__init__()
 
@@ -184,7 +192,8 @@ class Composite_WindowDouble(ElementBase):
                 color = color,
                 label=label,
                 v_anchor=v_anchor,
-                models_dir=models_dir)
+                models_dir=models_dir,
+                textures=textures)
         )
         self.addToList(
                 WindowSingleAny(
@@ -197,7 +206,8 @@ class Composite_WindowDouble(ElementBase):
                 color = color,
                 label=label,
                 v_anchor=v_anchor,
-                models_dir=models_dir)
+                models_dir=models_dir,
+                textures=textures)
         )
         # Generate unique ID based on class name and label, or use provided ID
         self.id = id if id else generate_element_id(self.__class__.__name__, label)

@@ -28,10 +28,10 @@ from floor_planner.transform import (
 )
 from floor_planner.elements.element import Element
 from floor_planner.elements.external_models import ExternalModelElement
-from floor_planner.geometry_3d import is_3d_eligible, VesselGeometry3D
+from floor_planner.geometry_3d import is_3d_eligible
 from floor_planner.elements.registry import get_element_type_from_instance
 from floor_planner.texture_manager import TextureManager
-from floor_planner.face_textures import BOX_FACES, FaceTextures, ResolvedFace, resolve_face, uv_repeats
+from floor_planner.face_textures import BOX_SCHEMA, FaceTextures, ResolvedFace, resolve_face, uv_repeats
 from floor_planner.elements.foundation.basic import WallND
 from floor_planner.wall_openings import find_embedded_openings, generate_wall_with_openings
 from floor_planner.utils import WarnMsg
@@ -568,7 +568,8 @@ class GLTFExporter:
             traceback.print_exc()
             return None
     
-    def _load_obj_as_mesh(self, obj_path: Path) -> Optional[int]:
+    def _load_obj_as_mesh(self, obj_path: Path,
+                          overrides: Optional[Dict[str, Tuple[int, float]]] = None) -> Optional[int]:
         """
         Load OBJ file and convert to glTF mesh.
 
@@ -577,11 +578,15 @@ class GLTFExporter:
 
         Args:
             obj_path: Path to OBJ file
+            overrides: material name -> (glTF material index, UV factor) for the
+                materials an element's ``textures`` replaces (see
+                ``_model_material_overrides``); the mesh is then shared only by
+                elements with the same overrides
 
         Returns:
             Mesh index if successful, None if failed
         """
-        cache_key = str(obj_path)
+        cache_key = str(obj_path) if not overrides else f"{obj_path}|{sorted(overrides.items())}"
         if cache_key in self.mesh_cache:
             return self.mesh_cache[cache_key]
 
@@ -612,11 +617,16 @@ class GLTFExporter:
                 if normals is not None:
                     primitive["attributes"]["NORMAL"] = self.buffer_builder.add_data(normals, target=34962)
 
+                override = (overrides or {}).get(mat_name)
                 if uvs is not None:
+                    if override and override[1] != 1.0:
+                        uvs = uvs * np.float32(override[1])        # scale_relative: more repeats
                     primitive["attributes"]["TEXCOORD_0"] = self.buffer_builder.add_data(uvs, target=34962)
 
-                # Assign material: prefer exact name match, then fallback to best available
-                if mat_name and mat_name in mtl_materials:
+                # Assign material: the element's override, else exact name match, else best available
+                if override:
+                    primitive["material"] = override[0]
+                elif mat_name and mat_name in mtl_materials:
                     mat_idx = self._create_gltf_material(mat_name, mtl_materials[mat_name], model_dir)
                     primitive["material"] = mat_idx
                 elif mtl_materials:
@@ -1354,6 +1364,148 @@ class GLTFExporter:
         
         return expanded_vertices, remapped_indices, texcoords
     
+    def _generate_downhill_uvs_expanded(
+        self,
+        element,
+        vertices: list[tuple[float, float, float]],
+        indices: list[tuple[int, int, int]],
+        face_groups: Optional[dict[str, list[int]]] = None,
+        resolved_faces: Optional[Dict[str, ResolvedFace]] = None,
+    ) -> tuple[list[tuple[float, float, float]], list[tuple[int, int, int]], list[tuple[float, float]]]:
+        """
+        Generate UV coordinates that keep the texture upright on sloped faces (roofs).
+
+        On every face the image's vertical axis runs up the slope (the steepest
+        direction in the face plane) and its bottom edge sits on the bottom line
+        of the plane; the horizontal axis runs to the right as seen from outside
+        the face, so the image is not mirrored.  Horizontal faces have no "down";
+        there the image's up is world +Z (plan "down", i.e. -y in the plan).
+
+        Bottom line of a plane: its lowest point, but not below the roof's base
+        level - ``v_anchor + roof_thickness`` for the outer surface (``slopes``),
+        ``v_anchor`` for ``underside`` and ``edges``.  An eave extension (which
+        drops the eave below the base level) therefore does not move the
+        texture: it continues below the bottom line, and an extended and a
+        non-extended roof side by side show aligned textures.  Without
+        ``face_groups`` (or a ``v_anchor``) the plane's lowest point is used.
+
+        glTF puts UV (0, 0) at the top-left of the image, so V grows downwards:
+        the bottom line of a plane gets V = 1 and V falls going up the slope.
+
+        The scale of each triangle comes from the resolved look of the face it
+        belongs to (``face_groups`` + ``resolved_faces``):
+
+        * ``scale_meters: m`` - U = world-anchored horizontal position / m,
+          V = 1 - distance above the plane's bottom line (along the slope) / m.
+          No seams within a plane: the horizontal axis depends only on the
+          plane's normal, so the two triangles of a gable slope, and coplanar
+          pieces of different elements (e.g. the left and right octant that
+          form one pyramid face), show one continuous texture.
+        * stretched / ``scale_relative: r`` - the face's part in each plane is
+          stretched over its upright bounding rectangle, r repeats per axis.
+
+        Without ``resolved_faces`` the element's ``texture_scale`` is used as
+        ``scale_meters`` (1.0 if unset).
+
+        Each triangle gets its own 3 vertices (flat normals); triangle k of the
+        output is triangle k of the input, so ``face_groups`` stay valid.
+
+        Args:
+            element:        Source element.
+            vertices:       Flat vertex list referenced by ``indices``.
+            indices:        List of (i0, i1, i2) triangle index triples.
+            face_groups:    Face name -> triangle indices.
+            resolved_faces: Resolved look per face name (incl. ``'default'``).
+
+        Returns:
+            (expanded_vertices, remapped_indices, texcoords)
+        """
+        # Scale (mode, value) per triangle
+        if resolved_faces:
+            fallback = resolved_faces.get('default')
+            triangle_face = {}
+            for name in resolved_faces:
+                if name != 'default':
+                    for tri in (face_groups or {}).get(name, ()):
+                        triangle_face[tri] = name
+            scales = []
+            for tri in range(len(indices)):
+                resolved = resolved_faces.get(triangle_face.get(tri), fallback)
+                scales.append((resolved.scale_mode, resolved.scale_value) if resolved else ('meters', 1.0))
+        else:
+            texture_scale = getattr(element, 'texture_scale', None)
+            if not texture_scale or texture_scale <= 0:
+                texture_scale = 1.0
+            scales = [('meters', texture_scale)] * len(indices)
+            triangle_face = {}
+
+        world_up = np.array([0.0, 1.0, 0.0])
+        flat_up = np.array([0.0, 0.0, 1.0])   # "up" of the image on horizontal faces
+
+        # Frame (right, up) of every triangle; triangles are grouped by plane
+        frames = []
+        plane_bottoms: Dict[tuple, float] = {}  # lowest V-axis coordinate per plane
+        plane_points: Dict[tuple, tuple] = {}   # plane -> (a point, up axis, first triangle) for its base level
+        face_extents: Dict[tuple, list] = {}    # (face, plane) -> [u_min, u_max, v_min, v_max]
+        for tri, (i0, i1, i2) in enumerate(indices):
+            p0, p1, p2 = (np.array(vertices[i], dtype=np.float64) for i in (i0, i1, i2))
+            normal = np.cross(p1 - p0, p2 - p0)
+            length = np.linalg.norm(normal)
+            if length < 1e-12:
+                frames.append(None)  # degenerate triangle
+                continue
+            normal /= length
+            up_ref = world_up if abs(normal[1]) < 0.999 else flat_up
+            up = up_ref - np.dot(up_ref, normal) * normal
+            up /= np.linalg.norm(up)
+            right = np.cross(up, normal)
+            plane = (tuple(np.round(normal, 4)), round(float(np.dot(normal, p0)), 4))
+            us = [float(np.dot(p, right)) for p in (p0, p1, p2)]
+            vs = [float(np.dot(p, up)) for p in (p0, p1, p2)]
+            frames.append((plane, right, up))
+            plane_bottoms[plane] = min(plane_bottoms.get(plane, min(vs)), min(vs))
+            plane_points.setdefault(plane, (p0, up, tri))
+            extent = face_extents.setdefault((triangle_face.get(tri), plane),
+                                             [min(us), max(us), min(vs), max(vs)])
+            extent[:] = [min(extent[0], *us), max(extent[1], *us), min(extent[2], *vs), max(extent[3], *vs)]
+
+        # Bottom line not below the roof's base level (eave extensions continue the texture)
+        v_anchor = getattr(element, 'v_anchor', None)
+        if face_groups and v_anchor is not None:
+            slope_triangles = set(face_groups.get('slopes', ()))
+            thickness = getattr(element, 'roof_thickness', 0.4) or 0.4
+            for plane, (point, up, tri) in plane_points.items():
+                if up[1] < 1e-6:
+                    continue  # horizontal plane: its "up" is not vertical
+                base = v_anchor + thickness if tri in slope_triangles else v_anchor
+                base_v = float(np.dot(point, up)) + (base - point[1]) / up[1]
+                plane_bottoms[plane] = max(plane_bottoms[plane], base_v)
+
+        expanded_vertices: list[tuple[float, float, float]] = []
+        remapped_indices: list[tuple[int, int, int]] = []
+        texcoords: list[tuple[float, float]] = []
+        for tri, ((i0, i1, i2), frame) in enumerate(zip(indices, frames)):
+            base = len(expanded_vertices)
+            mode, value = scales[tri]
+            for i in (i0, i1, i2):
+                point = np.array(vertices[i], dtype=np.float64)
+                expanded_vertices.append(tuple(vertices[i]))
+                if frame is None:
+                    texcoords.append((0.0, 0.0))
+                    continue
+                plane, right, up = frame
+                u, v = float(np.dot(point, right)), float(np.dot(point, up))
+                if mode == 'meters':
+                    texcoords.append((u / value, 1.0 - (v - plane_bottoms[plane]) / value))
+                else:
+                    u_min, u_max, v_min, v_max = face_extents[(triangle_face.get(tri), plane)]
+                    width, height = u_max - u_min, v_max - v_min
+                    texcoords.append(((u - u_min) / width * value if width > 1e-9 else 0.0,
+                                      1.0 - ((v - v_min) / height * value if height > 1e-9 else 0.0)))
+            remapped_indices.append((base, base + 1, base + 2))
+
+        return expanded_vertices, remapped_indices, texcoords
+
     def _generate_slope_uvs_expanded(
         self,
         element,
@@ -1417,7 +1569,75 @@ class GLTFExporter:
 
         return expanded_vertices, remapped_indices, texcoords
 
-    def _generate_normals(self, vertices: list[tuple[float, float, float]], 
+    def _generate_cylinder_uvs_expanded(
+        self,
+        vertices: list[tuple[float, float, float]],
+        indices: list[tuple[int, int, int]],
+        face_groups: dict[str, list[int]],
+        resolved_faces: Dict[str, ResolvedFace],
+    ) -> tuple[list[tuple[float, float, float]], list[tuple[int, int, int]], list[tuple[float, float]]]:
+        """
+        Generate UV coordinates for the cylinder of ``CircularGeometry3D``.
+
+        Every triangle gets its own three vertices (flat shading, as before). The caps
+        (``top``, ``bottom``) are projected from above onto the circle's bounding square
+        (diameter × diameter); the ``side`` is wrapped around the cylinder: U runs along
+        the circumference, V up the side (circumference × height). Stretched /
+        ``scale_relative: r`` → 0…r, ``scale_meters: m`` → 0…size/m.
+
+        Output triangle k is triangle k of the input, so ``face_groups`` stay valid.
+
+        Args:
+            vertices: Cylinder vertices: ``n`` bottom ring, ``n`` top ring, bottom and top centre
+            indices: Triangle indices
+            face_groups: Face name -> triangle indices (``top``, ``bottom``, ``side``)
+            resolved_faces: Resolved look per face (and ``default``)
+
+        Returns:
+            (expanded_vertices, remapped_indices, texcoords)
+        """
+        segments = (len(vertices) - 2) // 2
+        center_x, y_bottom, center_z = vertices[2 * segments]
+        radius = float(np.hypot(vertices[0][0] - center_x, vertices[0][2] - center_z))
+        diameter = 2 * radius
+        height = vertices[segments][1] - y_bottom
+        circumference = 2 * np.pi * radius
+
+        face_of_triangle = {}
+        for name in ('top', 'bottom', 'side'):
+            for tri in face_groups.get(name, ()):
+                face_of_triangle[tri] = name
+
+        def ratio(value: float, size: float) -> float:
+            return value / size if size > 1e-9 else 0.0
+
+        expanded_vertices: list[tuple[float, float, float]] = []
+        remapped_indices: list[tuple[int, int, int]] = []
+        texcoords: list[tuple[float, float]] = []
+
+        for tri_idx, tri in enumerate(indices):
+            name = face_of_triangle.get(tri_idx, 'side')
+            resolved = resolved_faces.get(name, resolved_faces['default'])
+            if name == 'side':
+                u_max, v_max = uv_repeats(resolved, circumference, height)
+                columns = [i % segments for i in tri]
+                # The last segment closes the circle: its column 0 is the end of the texture
+                if 0 in columns and segments - 1 in columns:
+                    columns = [segments if c == 0 else c for c in columns]
+                uvs = [(c / segments * u_max, (i // segments) * v_max) for c, i in zip(columns, tri)]
+            else:
+                u_max, v_max = uv_repeats(resolved, diameter, diameter)
+                uvs = [(ratio(vertices[i][0] - center_x + radius, diameter) * u_max,
+                        ratio(vertices[i][2] - center_z + radius, diameter) * v_max) for i in tri]
+
+            base = len(expanded_vertices)
+            expanded_vertices.extend(vertices[i] for i in tri)
+            remapped_indices.append((base, base + 1, base + 2))
+            texcoords.extend(uvs)
+
+        return expanded_vertices, remapped_indices, texcoords
+
+    def _generate_normals(self, vertices: list[tuple[float, float, float]],
                          indices: list[tuple[int, int, int]],
                          triangle_indices_to_process: list[int] = None) -> list[tuple[float, float, float]]:
         """
@@ -1586,11 +1806,13 @@ class GLTFExporter:
         resolved_faces: Optional[Dict[str, ResolvedFace]] = None
     ) -> list[tuple[float, float]]:
         """
-        Generate UV coordinates for planar faces that do not share vertices (vessels).
+        Generate UV coordinates for planar faces that do not share vertices (vessels,
+        half gable ends).
 
-        Each face is projected onto its own plane. Vertical faces: U runs to the right
-        when looking at the face from outside (normal × up), V runs up. Horizontal
-        faces: U along the element's length, V along its thickness (as the box top).
+        Each face is projected onto its own plane. Vertical and sloped faces: U runs
+        horizontally to the right when looking at the face from outside (normal × up),
+        V runs up along the face. Horizontal faces: U along the element's length,
+        V along its thickness (as the box top).
         The face's bounding rectangle in that plane gives its size: stretched /
         ``scale_relative: r`` → 0…r, ``scale_meters: m`` → 0…size/m.
 
@@ -1616,10 +1838,12 @@ class GLTFExporter:
             v0, v1, v2 = (np.array(vertices[i], dtype=np.float64) for i in indices[triangles[0]])
             normal = np.cross(v1 - v0, v2 - v0)
             normal /= np.linalg.norm(normal)
-            if abs(normal[1]) > 0.5:
+            if abs(normal[1]) > 0.999:
                 u_axis, v_axis = length_axis, thickness_axis
             else:
-                u_axis, v_axis = np.cross(normal, up), up
+                u_axis = np.cross(normal, up)
+                u_axis /= np.linalg.norm(u_axis)
+                v_axis = np.cross(u_axis, normal)  # = up for vertical faces, up the slope otherwise
 
             face_vertices = sorted({i for tri in triangles for i in indices[tri]})
             coords = {i: (float(np.dot(vertices[i], u_axis)), float(np.dot(vertices[i], v_axis)))
@@ -1719,13 +1943,19 @@ class GLTFExporter:
         # e.g. a single-slope roof shell also has exactly 8 vertices.
         is_simple_box = (len(vertices) == 8 and len(indices) == 12
                          and 'top' in face_groups and 'bottom' in face_groups)
-        is_vessel = isinstance(element, VesselGeometry3D)
-        
-        # Per-face looks (textures structure → class default → MTL) for boxes, vessels and
-        # walls with openings; other geometry uses one material for the whole element
+        # Vessels, half gable ends, ...: every face has its own vertices
+        is_planar = getattr(element, '_planar_faces', False)
+        # Roofs: textures upright on every face, faces named by the roof type's schema
+        is_roof = getattr(element, '_downhill_uvs', False)
+        # Circular elements: caps projected from above, texture wrapped around the side
+        is_cylinder = getattr(element, '_cylindrical_faces', False)
+
+        # Per-face looks (textures structure → class default → MTL) for boxes, planar-face meshes,
+        # walls with openings, roofs and cylinders; other geometry uses one material for the whole element
         resolved_faces = None
-        if (is_simple_box or is_vessel or has_openings) and hasattr(element, 'get_face_textures'):
-            face_names = [name for name in BOX_FACES if name in face_groups]
+        if (is_simple_box or is_planar or has_openings or is_roof or is_cylinder) and hasattr(element, 'get_face_textures'):
+            schema_faces = getattr(element, '_face_schema', BOX_SCHEMA).faces
+            face_names = [name for name in schema_faces if name in face_groups]
             face_names += [name for name in getattr(element, '_extra_faces', ()) if name in face_groups]
             resolved_faces = self._resolve_element_faces(element, face_names + ['default'])
         
@@ -1734,11 +1964,15 @@ class GLTFExporter:
             expanded_vertices, remapped_indices, texcoords = self._generate_box_geometry_with_uvs(
                 element, vertices, indices, resolved_faces
             )
-        elif is_vessel:
-            # Vessels: every face has its own vertices, UVs projected onto each face
+        elif is_planar:
+            # Every face has its own vertices, UVs projected onto each face
             expanded_vertices = vertices
             remapped_indices = indices
             texcoords = self._generate_planar_face_uvs(element, vertices, indices, face_groups, resolved_faces)
+        elif is_cylinder:
+            expanded_vertices, remapped_indices, texcoords = self._generate_cylinder_uvs_expanded(
+                vertices, indices, face_groups, resolved_faces
+            )
         else:
             # Complex geometry
             if has_openings and isinstance(element, WallND):
@@ -1748,8 +1982,13 @@ class GLTFExporter:
                 texcoords = self._generate_wall_opening_uvs(
                     element, vertices, indices, face_groups, resolved_faces
                 )
+            elif is_roof:
+                # Roofs: image upright on every face, its bottom at the lowest point
+                expanded_vertices, remapped_indices, texcoords = self._generate_downhill_uvs_expanded(
+                    element, vertices, indices, face_groups, resolved_faces
+                )
             else:
-                # Roofs and other slope geometry: per-face UV expansion
+                # Other slope geometry: per-face UV expansion
                 # (respects texture_scale and maps correctly onto angled surfaces)
                 expanded_vertices, remapped_indices, texcoords = self._generate_slope_uvs_expanded(
                     element, vertices, indices
@@ -1993,7 +2232,7 @@ class GLTFExporter:
         """
         Get or create the material of a procedural element as a whole.
 
-        Used for geometry without per-face materials (roofs, circular elements, ...):
+        Used for geometry without per-face materials:
         the material comes from the element type's MTL file
         (models/procedural/<type>/<type>.mtl) and its map_Kd texture.
 
@@ -2006,9 +2245,9 @@ class GLTFExporter:
         resolved = self._resolve_element_faces(element, ['default'])['default']
         return self._get_procedural_material(element, resolved)
 
-    def _get_procedural_material(self, element: Element, resolved: ResolvedFace) -> int:
+    def _get_procedural_material(self, element: Element, resolved: ResolvedFace, kind: str | None = None) -> int:
         """
-        Get or create the glTF material for one resolved face look of a procedural element.
+        Get or create the glTF material for one resolved face look of an element.
 
         Materials are shared by all faces/elements of the same type with the same look.
         The first material of a type is named ``<type>_material``, further variants
@@ -2018,11 +2257,13 @@ class GLTFExporter:
         Args:
             element: Element the face belongs to
             resolved: Resolved face look (texture, Kd, Ks, Ns, opacity)
+            kind: Name the material is shared and named by instead of the element
+                type (a part of an external model: ``<registry key>_<face>``)
 
         Returns:
             Material index
         """
-        element_type = get_element_type_from_instance(element)
+        element_type = kind or get_element_type_from_instance(element)
         element_blend = getattr(element, 'alpha_mode', None) == "BLEND"
         cache_key = (element_type, resolved.material_key, element_blend)
         if cache_key in self.procedural_material_cache:
@@ -2131,6 +2372,56 @@ class GLTFExporter:
         
         return material_index
     
+    def _model_material_overrides(self, element: ExternalModelElement) -> Optional[Dict[str, Tuple[int, float]]]:
+        """
+        Materials of an external model replaced by the element's ``textures``.
+
+        Each material of the model's ``.mtl`` that ``element._model_faces`` maps to
+        a face (``frame`` / ``panel``) is resolved like a face of a procedural
+        element: element ``textures`` -> class ``_default_textures`` -> that
+        material's ``.mtl`` entry -> built-in; the glTF material is then built by
+        ``_get_procedural_material`` (shared by all elements of the type with the
+        same look).  ``scale_relative`` becomes a factor on the model's UVs.
+
+        Returns:
+            material name -> (material index, UV factor), or None when the element
+            sets no ``textures`` (the model's own materials are used as before)
+
+        Raises:
+            ValueError: ``textures`` on a model that is not an OBJ file
+        """
+        faces = getattr(element, '_model_faces', None)
+        if not faces or not hasattr(element, 'get_face_textures'):
+            return None
+        element_textures = element.get_face_textures()
+        class_textures = type(element).get_default_face_textures()
+        if element_textures.is_empty() and class_textures.is_empty():
+            return None
+        if element.get_model_format() != 'obj':
+            raise ValueError(f"{element.get_id()}: 'textures' is supported only for OBJ models "
+                             f"({element.get_registry_key()} is {element.get_model_format()})")
+        model_dir = element.model_path.parent
+        mtl_path = model_dir / element.model_path.with_suffix('.mtl').name
+        mtl_materials = self._parse_mtl_file(mtl_path)
+
+        def find(texture_ref: str, source: str) -> Optional[Path]:
+            from_mtl = source == '.mtl map_Kd'
+            texture_path = self.texture_manager.find_texture(texture_ref, model_dir, from_yaml=not from_mtl)
+            if texture_path is None:
+                where = mtl_path if from_mtl else f"{source} of element '{element.get_id()}'"
+                WarnMsg(f"Texture '{texture_ref}' referenced by {where} not found")
+            return texture_path
+
+        overrides = {}
+        for material, face in faces.items():
+            if material not in mtl_materials:
+                continue
+            resolved = resolve_face(face, element_textures, class_textures, mtl_materials[material], find)
+            index = self._get_procedural_material(element, resolved, kind=f"{element.get_registry_key()}_{face}")
+            factor = resolved.scale_value if resolved.scale_mode == 'relative' else 1.0
+            overrides[material] = (index, float(factor))
+        return overrides
+
     def _add_external_model_element(self, element: ExternalModelElement) -> int:
         """
         Add element with external 3D model.
@@ -2154,10 +2445,12 @@ class GLTFExporter:
         model_path = element.model_path
         model_format = element.get_model_format()
 
+        overrides = self._model_material_overrides(element)
+
         def _load_mesh(node: dict) -> None:
             """Attach mesh geometry to node in-place if model file is readable."""
             if model_path and model_format == 'obj':
-                mesh_index = self._load_obj_as_mesh(model_path)
+                mesh_index = self._load_obj_as_mesh(model_path, overrides)
                 if mesh_index is not None:
                     node["mesh"] = mesh_index
             elif model_path and model_format == '3ds':

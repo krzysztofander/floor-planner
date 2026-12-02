@@ -14,7 +14,7 @@ from ...variables import resolve_element_params
 from ..symbols.info import DimensionArrow, TextBox
 from ...options import get_label_color, get_element_option
 from .surfaces import Floor, Ceiling
-from .group import Group
+from .group import Group, construct_element
 
 _SURFACE_TYPES = {'floor': Floor, 'ceiling': Ceiling}
 
@@ -29,6 +29,9 @@ class Room(Group):
     proper axis-aligned rectangle, and computes geometric properties
     (inner/outer dimensions, areas, corner coordinates).
     """
+
+    # A room has a `purpose`; it does not repeat and takes no template
+    KNOWN_KEYS = (Group.KNOWN_KEYS - {'from_template', 'repeat_count', 'repeat_next'}) | {'purpose'}
 
     def __init__(
             self,
@@ -131,6 +134,7 @@ class Room(Group):
                 "not supported in a room. To repeat a room, put it in a group with "
                 "repeat_count / repeat_next"
             )
+        cls._check_keys(params, cls._describe(params, params.get('label')))
 
         room_vars, anchor, color, label = cls._resolve_params(params, global_vars, parent_offset)
         purpose = params.get('purpose',None)
@@ -198,7 +202,7 @@ class Room(Group):
             surface_def['anchor_point'] = inner_anchor
             surface_def['size'] = inner_size
 
-            element = surface_class(**surface_def)
+            element = construct_element(surface_class, surface_type, surface_def)
             element.set_layer(layer)
             floor_plan.add_element(element)
             all_elements.append(element)

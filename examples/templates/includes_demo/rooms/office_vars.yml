@@ -1,0 +1,4 @@
+# Variables of one room, included into that room's `vars`.
+# window_w shadows the global value inside the room (normal scoping).
+room_w: 2.8
+window_w: 1.6

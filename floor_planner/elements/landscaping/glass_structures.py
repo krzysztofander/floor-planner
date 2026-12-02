@@ -24,7 +24,7 @@ import matplotlib.axes
 from matplotlib.patches import Arc, Rectangle, Polygon
 
 from ...utils import rotate_point, render_label_and_id
-from ..external_models import ExternalModelElement
+from ..external_models import ExternalModelElement, MODEL_FACE_MATERIALS
 from ..element import ElementBase
 from ..vertical_levels import VertInfoLvl01, VertInfoRoof
 from ..external.window_door import WindowDoor
@@ -96,6 +96,7 @@ class GlassPanel(VertInfoLvl01, ExternalModelElement):
 
     _registry_key = 'glass_panel'
     _requires_external_model = True
+    _model_faces = MODEL_FACE_MATERIALS
 
     def __init__(
             self,
@@ -108,6 +109,7 @@ class GlassPanel(VertInfoLvl01, ExternalModelElement):
             label: str | None = None,
             v_anchor: float | None = None,
             id: str | None = None,
+            textures: dict | None = None,
     ):
         # ExternalModelElement does not take 'height', 'length' or 'width',
         # so they are stored here after initialisation.
@@ -118,6 +120,7 @@ class GlassPanel(VertInfoLvl01, ExternalModelElement):
             label=label,
             id=id,
             v_anchor=v_anchor,
+            textures=textures,
         )
         self.length = length
         self.thickness = thickness
@@ -228,6 +231,7 @@ class GlassSlope(VertInfoRoof, ExternalModelElement):
 
     _registry_key = 'glass_slope'
     _requires_external_model = True
+    _model_faces = MODEL_FACE_MATERIALS
 
     def __init__(
             self,
@@ -240,6 +244,7 @@ class GlassSlope(VertInfoRoof, ExternalModelElement):
             color: str = '#C8E8F4',
             label: str | None = None,
             id: str | None = None,
+            textures: dict | None = None,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -248,6 +253,7 @@ class GlassSlope(VertInfoRoof, ExternalModelElement):
             label=label,
             id=id,
             v_anchor=v_anchor,
+            textures=textures,
         )
         x, z = size[0], size[1]
         self.x_axis_size = x

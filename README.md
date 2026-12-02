@@ -70,11 +70,22 @@ In this section it is possible to configure:
 * Color of labels. Labels are not printed if color is not specified.
 * Adding automatic dimensions to walls.
 * Color of element's identifiers. Identifiers are not printed if their color is not specified.
+* Default `v_anchor` and `height` of walls, floors and ceilings for a project or a floor plan (`Wall`, `Floor`, `Ceiling` keys; an element's own values still win).
 
 The section named `vars` can be used to define variables that can be later used in definitions of elements. Variables can be simple numeric values or arithmetic expressions referencing other variables.
 
 The section named `reusable_elements` is designed to store arbitrary collections of elements that can be used by individual floor plans. Demo example uses it to define walls, windows, and doors.
 Reusable elements can be loaded from separate YAML files. Please see the `examples`.
+
+Any element list can include another YAML file with `- type: path/file.yml` (relative to the including file, or absolute).
+The file's elements are inserted in place and use the variables of the group or room they land in.
+Included files can include further files. 
+Variables can be included too: `vars: [common/sizes.yml, {wall_t: 0.2}]` merges variable files and local
+values in order, the later winning. Parameters shared by many elements can go to a file too: `include: common/roof_style.yml`
+in an element (or group, room) adds the file's parameters as defaults, the element's own keys winning.
+
+Within a group or room, named sets of parameters can be defined in `macros:` and used with `macro: name` in any element inside. `force_macros:` adds macros to every element inside, optionally only to some element types.
+See *Includes* in `docs/element-parameters-reference.md` and `examples/templates/includes_demo`.
 
 Finally, settings of individual floor plans are listed. These settings might include:
 * Title
@@ -124,8 +135,9 @@ See `examples/templates/groups` and the *Groups* section of `docs/element-parame
 
 ## Element Categories
 Elements are grouped in `floor_planner/elements/`:
-- **Foundation** - walls, windows, doors (hinged and sliding), rooms, groups, floors, ceilings, generic surfaces, roofs
--- Roofs include gable, hipped (with octants) and single-slope roofs, plus gable end walls. See `examples/roofs`
+- **Foundation** - walls, windows, doors (hinged, sliding and garage), rooms, groups, floors, ceilings, generic surfaces, roofs
+-- Roofs include gable, hipped (with octants) and single-slope roofs, plus half gable end walls (`half_gable_end`, `half_gable_end_glass`). See `examples/roofs`
+-- Roof areas: footprint, slope area and pitch of every roof, on the drawing (`options.Roof.area`) and in the floor plan report (`roof_areas`, grouped by `purpose`, with totals per pitch). See [docs/features/roof-areas.md](docs/features/roof-areas.md)
 -- Glass structures include a greenhouse, glass panels, slopes and doors. See `examples/glass_structures`.
 - **Symbols** - electricity (outlets, cables, ground cables), info (dimension arrows, text boxes), basic shapes
 - **Lighting** - ceiling and wall lamps, LED strips, switches
@@ -147,7 +159,7 @@ This fork includes comprehensive landscaping elements for creating site plans an
 - **Species database** - default sizes and bloom seasons by species name
 
 ### Hardscaping
-- **Fences** - multiple styles (solid, picket, chain-link, rail), round fence posts (`fence_post`)
+- **Fences** - multiple styles (solid, picket, chain-link, rail), round fence posts (`fence_post`), gates (`fence_gate`, `composite_fence_gate_double`: a door in 2D, chain-link gate leaves of round bars in 3D)
 - **Garden Paths** - various materials (gravel, stone, paving, wood, mulch)
 - **Retaining Walls** - stone course patterns
 - **Ground** - base terrain surface
@@ -181,7 +193,7 @@ This fork includes 3D export capabilities to generate glTF 2.0 scenes with textu
 - **Animations** - doors can be exported with opening animations
 - **Phong material properties** - Ka (ambient), Kd (diffuse), Ks (specular), Ns (shininess) for realistic materials
 - **Texture support** - PNG (with alpha channel) and JPG textures with automatic fallback
-- **Per-face textures** - Texture, tiling (`scale_relative` / `scale_meters`), lighting and opacity per face of box elements with the `textures` parameter
+- **Per-face textures** - Texture, tiling (`scale_relative` / `scale_meters`), lighting and opacity per face of box elements, roofs and circular elements (`top`, `bottom`, `side`) with the `textures` parameter
 - **Wall opening detection** - Doors and windows automatically create cutouts in walls for realistic visualization
 - **Multi-texture elements** - Different textures for different faces (e.g., door vs door frame)
 
@@ -202,7 +214,7 @@ project:
 Each floor plan is written to `<visualisation_dir>/<name>/<name>.gltf` with its own `textures/` and `camera.json` (`<name>`: the title with spaces replaced by `_`; titles must be unique).
 
 ### Layers
-A floor plan's `layers` selects which layers are drawn in 2D (`2d`, with per-layer `z_order`, `force_color` and `alpha`) and which are exported to 3D (`3d`), e.g. only the walls, or shaded walls under the electrical installation; `export_3d: false` skips a floor plan's 3D export. Every element has a default layer (`construction`, `furniture`, `vegetation`, `electric`, `water`, `roof`, `default`) and accepts a `layer` parameter to change it. See [docs/features/layers.md](docs/features/layers.md).
+A floor plan's `layers` selects which layers are drawn in 2D (`2d`, with per-layer `z_order`, `force_color` and `alpha`) and which are exported to 3D (`3d`), e.g. only the walls, or shaded walls under the electrical installation; `export_3d: false` skips a floor plan's 3D export, and `disabled: true` skips a floor plan altogether (handy while working on one floor plan of a large project). Every element has a default layer (`construction`, `furniture`, `vegetation`, `electric`, `water`, `roof`, `default`) and accepts a `layer` parameter to change it. See [docs/features/layers.md](docs/features/layers.md).
 
 Elements with `color: invisible` are excluded from 3D export. Set `v_anchor` and `height` on individual elements to control vertical positioning within a floor plan.
 

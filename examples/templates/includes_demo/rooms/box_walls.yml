@@ -1,0 +1,27 @@
+# The walls of a rectangular room, included into a room's `elements`.
+# Uses variables visible where it lands: room_w (the room's or group's vars),
+# room_d and wall_t (global).  The common wall parameters come from a file
+# (`include:`), relative to this file's folder.
+- type: wall
+  anchor_point: [0, 0]
+  length: room_w
+  orientation_angle: 0
+  include: ../parts/wall_style.yml   # thickness, room_edge
+- type: wall
+  anchor_point: [room_w, 0]
+  length: room_d
+  orientation_angle: 90
+  include: ../parts/wall_style.yml   # thickness, room_edge
+- type: wall
+  anchor_point: [room_w, room_d]
+  length: room_w
+  orientation_angle: 180
+  include: ../parts/wall_style.yml   # thickness, room_edge
+- type: wall
+  anchor_point: [0, room_d]
+  length: room_d
+  orientation_angle: 270
+  include: ../parts/wall_style.yml   # thickness, room_edge
+
+# Nested include, relative to this file's folder
+- type: ../parts/door_and_window.yml

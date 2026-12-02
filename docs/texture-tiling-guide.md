@@ -4,8 +4,10 @@
 
 Tiling makes a texture repeat in the 3D (glTF) export instead of stretching once over a whole surface, which gives realistic brick walls, tiled floors and wood grain. It has no effect on 2D rendering.
 
-- **Box elements** (walls, doors, windows, floors, furniture boxes, decks, ...) set the scale per face in the [`textures`](element-parameters-reference.md#textures-per-face-textures-box-elements) structure, with `scale_relative` or `scale_meters`.
-- **Non-box geometry** (roofs, gable ends, sloped meshes) uses `texture_scale`.
+- **Box elements** (walls, doors, windows, floors, furniture boxes, decks, ...) and half gable ends set the scale per face in the [`textures`](element-parameters-reference.md#textures-per-face-textures-box-elements) structure, with `scale_relative` or `scale_meters`.
+- **Roofs** set the scale per face in their [`textures`](element-parameters-reference.md#roofs-per-face-textures) structure, like boxes; the default is 3 m tiles.
+- **Circular elements** (tanks, fence posts, trees, ...) set the scale per face (`top`, `bottom`, `side`) in their [`textures`](element-parameters-reference.md#circular-elements-per-face-textures) structure; the default is 1 m tiles.
+- **Other non-box geometry** (sloped meshes) uses `texture_scale`.
 
 ## Box Elements
 
@@ -81,9 +83,17 @@ elements:
 | 0.5 | large tiles, stone blocks |
 | 1.0 | big panels, large format tiles |
 
-## Non-Box Geometry (`texture_scale`)
+## Roofs
 
-Roofs, gable ends and other sloped meshes (`_generate_slope_uvs_expanded`) give each triangle its own UV space, with U along its first edge and V perpendicular in the face plane. Distances in metres are divided by `texture_scale` (1.0 if unset). Roofs use a fixed 3.0.
+Roofs (all roof elements, including octants; `_generate_downhill_uvs_expanded`) keep the image upright on every face: its vertical axis runs up the slope, its bottom edge sits on the lowest point of the face (the eave, or the valley point of an internal octant) and it is not mirrored when seen from outside. The bottom edge is never placed below the roof's base level (`v_anchor + roof_thickness` for the slopes, `v_anchor` for the underside and edges): an eave extension (`extension`, `extension_a`, `extension_b`) continues the texture below the eave line instead of moving it, so an extended and a non-extended roof side by side show aligned textures. The horizontal texture position is measured from a fixed world origin, so faces in one plane show one continuous texture: the two triangles of a gable slope, and also separate elements such as the left and right octant that form one pyramid face. The scale comes from the roof's `textures` per face: `scale_meters: m` gives one image per m metres measured along the slope (class default 3.0); `scale_relative: r` stretches each plane of the face over its bounding rectangle, r times per axis (coplanar pieces then do not line up).
+
+## Circular Elements
+
+Circular elements (`_generate_cylinder_uvs_expanded`) project the caps (`top`, `bottom`) from above onto the circle's bounding square, diameter × diameter, and wrap the `side` around the cylinder: U along the circumference, V up the side, circumference × height. The side's texture is continuous, also where the circle closes. The scale comes from the element's `textures` per face; the class default is `scale_meters: 1.0`.
+
+## Other Non-Box Geometry (`texture_scale`)
+
+Other sloped meshes (`_generate_slope_uvs_expanded`) give each triangle its own UV space, with U along its first edge and V perpendicular in the face plane. Distances in metres are divided by `texture_scale` (1.0 if unset).
 
 External `model_*` elements accept `texture_scale`, but a loaded model keeps its own UVs, so the value has no effect on them.
 

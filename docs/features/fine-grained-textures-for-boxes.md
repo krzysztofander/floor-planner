@@ -53,7 +53,7 @@ Elements affected: the 44 registered types that use the plain `RectangularGeomet
 
 Not affected:
 - `greenhouse` inherits `RectangularGeometry3D` but overrides the geometry (not a box).
-- Roofs, gable ends, circular elements and external models keep `texture_scale` / their `.mtl` as today.
+- Roofs, gable ends, circular elements and external models keep `texture_scale` / their `.mtl` as today. (Roofs got `textures` later, see [fine-grained-textures-for-roofs.md](fine-grained-textures-for-roofs.md).)
 
 ## Design
 

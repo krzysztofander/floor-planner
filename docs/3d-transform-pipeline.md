@@ -252,7 +252,8 @@ For procedural animated elements the mesh is generated in local space
 
 Built by `Door3D.getAnimation()` (`floor_planner/elements/foundation/door.py`)
 using `AnimationMetadata` (`floor_planner/motion_3d.py`).  `Door3D` delegates to
-`Door3DHinged` (`door_type='hinged'`) or `SlidingDoor3D` (`'sliding'`), whose
+`Door3DHinged` (`door_type='hinged'`), `SlidingDoor3D` (`'sliding'`) or
+`GarageDoor3D` (`'garage'`), whose
 `calcNormalisationAndOffset()` computes the values.  Only the `proximity`
 trigger is emitted.
 
@@ -272,11 +273,19 @@ trigger is emitted.
 }
 ```
 
-| | Hinged (`Door3DHinged`) | Sliding (`SlidingDoor3D`) |
-| --- | --- | --- |
-| `rotation` | `[0, ±90, 0]` (sign from `opening_outside` / `to_the_right`) | `[0, 0, 0]` |
-| `translation` | `[0, 0, 0]` | `[±door_width × stretch × 0.999, 0, 0]` (+X if `to_the_right`) |
-| `pre_scale` | `[stretch, 1, 1]`, `stretch = doorway_width / model_door_width` | same |
+| | Hinged (`Door3DHinged`) | Sliding (`SlidingDoor3D`) | Garage (`GarageDoor3D`) |
+| --- | --- | --- | --- |
+| `rotation` | `[0, ±90, 0]` (sign from `opening_outside` / `to_the_right`) | `[0, 0, 0]` | `[0, 0, 0]` |
+| `translation` | `[0, 0, 0]` | `[±door_width × stretch × 0.999, 0, 0]` (+X if `to_the_right`) | `[0, H × (1 − s), 0]` |
+| `scale` | `[1, 1, 1]` | `[1, 1, 1]` | `[1, s, 1]` |
+| `pre_scale` | `[stretch, 1, 1]`, `stretch = doorway_width / model_door_width` | same | same |
+
+Garage: `H` = door height (procedural `Door`: its `height`; external models:
+2.1 m), `s = folded_scale = 0.1`; pre/post TRS are the sliding door's.  The
+player must interpolate `scale` like `translation` (`1 + (scale − 1) × p` for
+opening fraction `p`); then the top edge stays at `y = H` while the bottom rises
+to `H × (1 − s)`.  For hinged/sliding doors `scale` is `[1, 1, 1]`, so that
+interpolation changes nothing for them.
 
 Activation: `point = (doorway_width / 2, 1.2, -0.5 if opening_outside else 0.5)`,
 `distance = (2.0, 1)`.  Procedural `Door` passes `model_door_width = doorway_width`
