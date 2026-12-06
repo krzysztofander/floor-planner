@@ -107,6 +107,7 @@ Single door: hinged (swinging), sliding or garage (up-and-over).
 - `label`: str | None = None - optional label for the element
 - `door_type`: str = 'hinged' - `'hinged'` (swinging door with opening arc; 3D rotation animation) or `'sliding'` (2D: closed panel, dashed open position and slide-direction arrow; 3D slide animation by `door_width`) or `'garage'` (2D: drawn like a window – a hollow rectangle across the opening; 3D: the panel shrinks upwards towards its fixed top edge, translating up by `height × 0.9` while scaling its height to 10 %, which looks like a folding garage door); wall openings are cut the same way for every type; any other value raises `ValueError`
 - `wing_thickness`: float | None = None - thickness of the door wing (panel) in meters, used only in 3D; must be greater than 0 and not greater than `thickness`. The wing sits at depth `(thickness - wing_thickness) × hinges depth` inside the doorway and swings around its own face. If not set, the wing fills the whole `thickness`
+- `animation_gain`: float = 1.0 - multiplier of the 3D opening motion: a hinged door swings by `90° × animation_gain`, a sliding door slides by `door_width × animation_gain` (e.g. `3` slides it three times its width), a garage door folds `animation_gain` times as much (its top edge stays fixed; a value that would shrink the panel to nothing, above about 1.11, raises `ValueError`). `0` keeps the door closed and a negative value moves it the other way. 2D drawing is not affected
 
 ---
 
@@ -1329,6 +1330,7 @@ Drawn in 2D like a [Door](#door). In 3D it uses a fixed 0.9 × 2.1 m model (fram
 - `hinges_point`: float = 0.95 - relative hinge depth along the thickness (0-1)
 - `opening_outside`: bool = False - door opens outward
 - `door_type`: str = 'hinged' - `'hinged'`, `'sliding'` or `'garage'` (2D drawing and 3D animation; `'garage'` assumes the 2.1 m model height)
+- `animation_gain`: float = 1.0 - multiplier of the 3D opening motion, as in [Door](#door)
 - `textures`: dict | None = None - look of the model's `frame` and `panel` (the glass, or the wood panel of the solid doors; for the balcony doors both the wood and the glass), see [textures of external models](#textures-external-models-frame-and-panel)
 
 ### Door variants
@@ -1419,6 +1421,7 @@ Two `WindowDoor` elements placed side by side. Each child gets half of `doorway_
 - `opening_outside`: bool = False - wings open outward
 - `label`: str | None = None - passed to both wings
 - `textures`: dict | None = None - passed to both wings (`frame` / `panel`)
+- `animation_gain`: float = 1.0 - passed to both wings, as in [Door](#door)
 
 ### Composite_FenceGateDouble
 **YAML type:** `composite_fence_gate_double`
@@ -1457,6 +1460,7 @@ An `AluFrame` (outer frame) with a `SolidGlassDoor` leaf inside it. The frame an
 - `hinges_point`: float = 0.95 - hinge depth fraction (0 = front, 1 = back)
 - `opening_outside`: bool = False - leaf opens outward
 - `door_type`: str = 'hinged' - type of the glass leaf, passed to `SolidGlassDoor`: `'hinged'`, `'sliding'` or `'garage'` (see [Door](#door))
+- `animation_gain`: float = 1.0 - multiplier of the 3D opening motion of the leaf, as in [Door](#door); the frame follows it
 - `label`: str | None = None
 - `v_anchor`: float | None = None - 3D base of the frame; default 0.02
 - `textures`: dict | None = None - per-face textures and lighting of the glass leaf (see [textures](#textures-per-face-textures-box-elements)); the frame is an external model and is not affected
@@ -1568,7 +1572,7 @@ A glass greenhouse (procedural): four glass walls with a gable glass roof. In 2D
 
 ### Variables and Expressions
 - Top-level `vars:` (legacy name: `constants:`) define variables; `group`/`room` containers may define their own `vars` that override global ones
-- Numeric parameters (`anchor_point`, `length`, `thickness`, `width`, `size`, `height`, `v_anchor`, `diameter`, `radius`, `orientation_angle`, `doorway_width`, `door_width`, `overall_thickness`, `first_point`, `second_point`, `extension`, `extension_a`, `extension_b`, `roof_thickness`, `inner_height`, `descr_length`, `description_line_angle`) accept a variable name or an arithmetic expression, e.g. `length: room_w - 2 * wall_t`
+- Numeric parameters (`anchor_point`, `length`, `thickness`, `width`, `size`, `height`, `v_anchor`, `diameter`, `radius`, `orientation_angle`, `doorway_width`, `door_width`, `overall_thickness`, `first_point`, `second_point`, `extension`, `extension_a`, `extension_b`, `roof_thickness`, `inner_height`, `descr_length`, `description_line_angle`, `animation_gain`) accept a variable name or an arithmetic expression, e.g. `length: room_w - 2 * wall_t`
 - String parameters (`color`, `label`, `species`, `trunk_color`, `bloom_color`, `bloom_season_start`, `bloom_season_end`, `material`, `text`) accept `{var}` references, e.g. `color: {wall_clr}` or `label: "shrub ({gat_1})"`; an unknown variable raises an error
 - A reference may add a Python format spec after a colon, e.g. `text: "area {area:.2f} m²"` (2 decimals), `{n:03d}` (zero-padded), `{x:.0f}`; unquoted `text: {area:.1f}` works too. A spec that does not fit the value (e.g. `.2f` on a text variable) raises an error naming the variable
 - String variables are not substituted inside arithmetic expressions

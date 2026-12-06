@@ -391,6 +391,7 @@ class SolidGlassDoor(Door):
             v_anchor: float | None = None,
             height: float | None = None,
             wing_thickness: float | None = None,
+            animation_gain: float = 1.0,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -409,6 +410,7 @@ class SolidGlassDoor(Door):
             v_anchor=v_anchor,
             height=height,
             wing_thickness=wing_thickness,
+            animation_gain=animation_gain,
         )
 
 
@@ -527,6 +529,8 @@ class Composite_GlassDoor(ElementBase):
         opening_outside   – leaf opens outward when True
         door_type         – leaf type passed to SolidGlassDoor: 'hinged', 'sliding'
                             or 'garage'  (default 'hinged')
+        animation_gain    – multiplier of the opening motion of the leaf and the
+                            frame  (default 1; see Door)
         color             – 2-D door-arc colour  (default 'black')
         label             – optional label string
         v_anchor          – 3D Y base of the frame  (default 0.02)
@@ -557,6 +561,7 @@ class Composite_GlassDoor(ElementBase):
             id: str | None = None,
             textures: dict | None = None,
             door_type: str = 'hinged',
+            animation_gain: float = 1.0,
     ):
         super().__init__()
 
@@ -619,6 +624,7 @@ class Composite_GlassDoor(ElementBase):
             hinges_point=hinges_point,
             opening_outside=opening_outside,
             door_type=door_type,
+            animation_gain=animation_gain,
             label=None,           # label is shown on the frame
             v_anchor=glass_v_anchor,
             height=glass_height,

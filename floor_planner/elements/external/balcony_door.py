@@ -38,6 +38,7 @@ class BalconyDoor(VertInfoDoor, ExternalModelElement):
         hinges_point     – relative hinge position along thickness (0–1)
         opening_outside  – door opens outward when True
         door_type        – 'hinged' (default), 'sliding' or 'garage'
+        animation_gain   – multiplier of the 3D opening motion (default 1; see Door)
         color            – 2-D drawing colour (default 'black')
         label            – optional text label
         id               – optional explicit ID
@@ -71,6 +72,7 @@ class BalconyDoor(VertInfoDoor, ExternalModelElement):
             v_anchor: float | None = None,
             models_dir: str | None = None,
             textures: dict | None = None,
+            animation_gain: float = 1.0,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -94,7 +96,8 @@ class BalconyDoor(VertInfoDoor, ExternalModelElement):
             door_type=door_type,
             opening_outside=opening_outside,
             to_the_right=to_the_right,
-            hinges_depth=self.door2d.getHingesDepth()
+            hinges_depth=self.door2d.getHingesDepth(),
+            animation_gain=animation_gain,
         )
 
         # length and thickness  used by the parent Element / anchor helpers

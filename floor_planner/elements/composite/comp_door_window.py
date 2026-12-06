@@ -18,6 +18,7 @@ class Composite_WindowDoorDouble(ElementBase):
     ``door_width``: the left one hinged on the left, the right one on the right.
 
     Subclasses set ``_leaf`` to build the same double door from another door model.
+    ``animation_gain`` (default 1) is passed to both wings (see Door).
     """
     default_layer = 'construction'
     _leaf = WindowDoor
@@ -38,6 +39,7 @@ class Composite_WindowDoorDouble(ElementBase):
             v_anchor: float | None = None,
             models_dir: str | None = None,
             textures: dict | None = None,
+            animation_gain: float = 1.0,
     ):
         super().__init__()
 
@@ -65,7 +67,8 @@ class Composite_WindowDoorDouble(ElementBase):
                 label=label,
                 v_anchor=v_anchor,
                 models_dir=models_dir,
-                textures=textures)
+                textures=textures,
+                animation_gain=animation_gain)
         )
         if True:  
             self.addToList(
@@ -84,7 +87,8 @@ class Composite_WindowDoorDouble(ElementBase):
                     label=label,
                     v_anchor=v_anchor,
                     models_dir=models_dir,
-                    textures=textures)
+                    textures=textures,
+                    animation_gain=animation_gain)
             )
         # Generate unique ID based on class name and label, or use provided ID
         self.id = id if id else generate_element_id(self.__class__.__name__, label)
