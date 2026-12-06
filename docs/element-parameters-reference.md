@@ -1443,7 +1443,7 @@ Two `WindowSingleAny` windows side by side, each `length / 2` wide.
 ### Composite_GlassDoor
 **YAML type:** `composite_glass_door`
 
-An `AluFrame` (static outer frame) with an animated `SolidGlassDoor` leaf inside it. The leaf is trimmed by a 0.005 m margin on every side and sits at depth `hinges_depth × (thickness − 0.01)` in the wall, where `hinges_depth` = `hinges_point`, or `1 − hinges_point` when opening outside. The label is shown only on the frame.
+An `AluFrame` (outer frame) with a `SolidGlassDoor` leaf inside it. The frame and the leaf move together in 3D: the frame gets the leaf's animation (swing around the leaf's hinge, slide or fold, as set by `door_type`) and the same activation point, so both open by the same amount. The leaf is trimmed by a 0.005 m margin on every side and sits at depth `hinges_depth × (thickness − 0.01)` in the wall, where `hinges_depth` = `hinges_point`, or `1 − hinges_point` when opening outside. The label is shown only on the frame.
 
 **Parameters:**
 - `anchor_point`: tuple[float, float] - bottom-left of the frame
@@ -1456,6 +1456,7 @@ An `AluFrame` (static outer frame) with an animated `SolidGlassDoor` leaf inside
 - `color`: str = 'black' - 2D door-arc color
 - `hinges_point`: float = 0.95 - hinge depth fraction (0 = front, 1 = back)
 - `opening_outside`: bool = False - leaf opens outward
+- `door_type`: str = 'hinged' - type of the glass leaf, passed to `SolidGlassDoor`: `'hinged'`, `'sliding'` or `'garage'` (see [Door](#door))
 - `label`: str | None = None
 - `v_anchor`: float | None = None - 3D base of the frame; default 0.02
 - `textures`: dict | None = None - per-face textures and lighting of the glass leaf (see [textures](#textures-per-face-textures-box-elements)); the frame is an external model and is not affected

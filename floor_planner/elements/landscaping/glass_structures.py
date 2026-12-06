@@ -21,8 +21,10 @@ from __future__ import annotations
 import math
 
 import matplotlib.axes
+import numpy as np
 from matplotlib.patches import Arc, Rectangle, Polygon
 
+from ...transform import create_placement_matrix
 from ...utils import rotate_point, render_label_and_id
 from ..external_models import ExternalModelElement, MODEL_FACE_MATERIALS
 from ..element import ElementBase
@@ -491,8 +493,9 @@ class AluFrame(GlassPanel):
 
 class Composite_GlassDoor(ElementBase):
     """
-    Composite glass door: an AluFrame (static outer frame) with a
-    SolidGlassDoor (animated glass leaf) embedded inside it.
+    Composite glass door: an AluFrame (outer frame) with a SolidGlassDoor
+    (glass leaf) embedded inside it. The frame and the leaf move together as
+    one door: the frame gets the leaf's animation (see ``_follow_animation``).
 
     ``hinges_point`` serves double duty:
       - standard door meaning: relative hinge depth along the wall thickness
@@ -505,9 +508,10 @@ class Composite_GlassDoor(ElementBase):
 
     In 2D: AluFrame draws the silver perimeter bars; SolidGlassDoor draws the
            door arc inside the opening.
-    In 3D: AluFrame provides the static aluminium box; SolidGlassDoor provides
-           the proximity-triggered animated glass panel, trimmed on all sides to
-           clear the frame bars.
+    In 3D: AluFrame provides the aluminium box; SolidGlassDoor provides the
+           proximity-triggered animated glass panel, trimmed on all sides to
+           clear the frame bars. Both swing / slide / fold with the same motion,
+           around the leaf's hinge.
 
     YAML type: ``composite_glass_door``
 
@@ -521,6 +525,8 @@ class Composite_GlassDoor(ElementBase):
         to_the_right      – leaf swings to the right when True
         hinges_point      – hinge-depth fraction in wall (0=front, 1=back, default 0.95)
         opening_outside   – leaf opens outward when True
+        door_type         – leaf type passed to SolidGlassDoor: 'hinged', 'sliding'
+                            or 'garage'  (default 'hinged')
         color             – 2-D door-arc colour  (default 'black')
         label             – optional label string
         v_anchor          – 3D Y base of the frame  (default 0.02)
@@ -550,6 +556,7 @@ class Composite_GlassDoor(ElementBase):
             v_anchor: float | None = None,
             id: str | None = None,
             textures: dict | None = None,
+            door_type: str = 'hinged',
     ):
         super().__init__()
 
@@ -559,18 +566,17 @@ class Composite_GlassDoor(ElementBase):
 
         frame_v = v_anchor if v_anchor is not None else 0.02   # VertInfoDoor default
 
-        # ── 1. AluFrame (outer static frame) ──────────────────────────────────
-        self.addToList(
-            AluFrame(
-                anchor_point=anchor_point,
-                length=doorway_width,
-                thickness=thickness,
-                height=height,
-                orientation_angle=orientation_angle,
-                label=label,
-                v_anchor=frame_v,
-            )
+        # ── 1. AluFrame (outer frame, animated together with the leaf) ────────
+        frame = AluFrame(
+            anchor_point=anchor_point,
+            length=doorway_width,
+            thickness=thickness,
+            height=height,
+            orientation_angle=orientation_angle,
+            label=label,
+            v_anchor=frame_v,
         )
+        self.addToList(frame)
 
         # TODO: Fix it after AI, there is some gap
         
@@ -602,25 +608,75 @@ class Composite_GlassDoor(ElementBase):
             angle_rad,
         )
 
-        self.addToList(
-            SolidGlassDoor(
-                anchor_point=glass_anchor,
-                doorway_width=glass_total_w,
-                door_width=glass_door_w,
-                thickness=GT,
-                orientation_angle=orientation_angle,
-                to_the_right=to_the_right,
-                color=color,
-                hinges_point=hinges_point,
-                opening_outside=opening_outside,
-                label=None,           # label is shown on the frame
-                v_anchor=glass_v_anchor,
-                height=glass_height,
-                textures=textures,
-            )
+        leaf = SolidGlassDoor(
+            anchor_point=glass_anchor,
+            doorway_width=glass_total_w,
+            door_width=glass_door_w,
+            thickness=GT,
+            orientation_angle=orientation_angle,
+            to_the_right=to_the_right,
+            color=color,
+            hinges_point=hinges_point,
+            opening_outside=opening_outside,
+            door_type=door_type,
+            label=None,           # label is shown on the frame
+            v_anchor=glass_v_anchor,
+            height=glass_height,
+            textures=textures,
         )
+        self.addToList(leaf)
+
+        # ── 3. Frame follows the leaf ─────────────────────────────────────────
+        frame.animation = self._follow_animation(leaf, frame)
 
         self.id = id if id else generate_element_id(self.__class__.__name__, label)
+
+    @staticmethod
+    def _follow_animation(leaf: Door, follower: ExternalModelElement) -> dict | None:
+        """
+        Return ``leaf.animation`` re-expressed in ``follower``'s local frame, so
+        the follower moves rigidly with the leaf (same pivot, same timing).
+
+        The 3D player renders an animated node as
+            Placement · Post · Anim(p) · Pre · ChildTRS
+        and the leaf (procedural, ChildTRS = I) moves in world by
+            D(p) = Pl_leaf · Post · Anim(p) · Post⁻¹ · Pl_leaf⁻¹.
+        With R = Pl_follower⁻¹ · Pl_leaf (a pure translation ``d``, as both
+        share orientation_angle), giving the follower
+            Post' = R · Post          →  post_translation' = post_translation + d
+            Pre'  = Post⁻¹ · R⁻¹      →  pre_translation'  = −post_translation − d
+        yields Pl_follower · Post' · Anim(p) · Pre' = D(p) · Pl_follower, i.e. the
+        follower stays put when closed and moves exactly like the leaf.
+        The activation point is moved by ``d`` too, so the player computes the
+        same opening percentage for both nodes.
+        """
+        anim = getattr(leaf, 'animation', None)
+        if anim is None:
+            return None
+        if 'post_translation' not in anim:
+            raise ValueError("Composite_GlassDoor: leaf animation has no pre/post TRS")
+        if (any(abs(v) > 1e-9 for v in anim['post_rotation'])
+                or any(abs(v - 1) > 1e-9 for v in anim['post_scale'])):
+            raise ValueError("Composite_GlassDoor: leaf post TRS must be a pure translation")
+
+        pl_leaf = create_placement_matrix(leaf.anchor_point, leaf.orientation_angle, leaf.v_anchor)
+        rel = np.linalg.inv(follower.get_placement_transform()) @ pl_leaf
+        if not np.allclose(rel[:3, :3], np.eye(3)):
+            raise ValueError("Composite_GlassDoor: frame and leaf must share orientation_angle")
+        d    = rel[:3, 3]
+        post = np.asarray(anim['post_translation'], dtype=float)
+
+        data = list(anim['data'])
+        data[0:3] = (np.asarray(data[0:3], dtype=float) + d).tolist()   # activation point
+
+        return {
+            **anim,
+            'pre_translation':  (-post - d).tolist(),
+            'pre_rotation':     [0, 0, 0],
+            'pre_scale':        [1, 1, 1],
+            'post_translation': (post + d).tolist(),
+            'data':             data,
+        }
 
     def draw(self, ax: matplotlib.axes.Axes) -> None:
         """Draw frame and glass leaf."""
