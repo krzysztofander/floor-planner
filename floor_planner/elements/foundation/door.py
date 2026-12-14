@@ -793,9 +793,14 @@ class Door3D:
             wing_width_on_model: float = 0.12,
             model_depth: float | None = None,
             door_height: float = 2.1,
+            animation_gain: float = 1.0,
     ):
         """``door_height`` is used only by ``'garage'`` (height of the panel
-        mesh in model space; 2.1 m matches the external door models)."""
+        mesh in model space; 2.1 m matches the external door models).
+
+        ``animation_gain`` multiplies the opening motion (see ``getAnimation``):
+        1 = the standard motion, 2 = twice as far, 0.5 = half way."""
+        self.animation_gain = float(animation_gain)
         self.secondary_normalization  = {'scale': [1,1,1], 'rotation': [0,0,0], 'translation': [0,0,0]}
         self.secondary_anchor_offset  = [0, 0, 0]
         if door_type == 'hinged':
@@ -839,9 +844,30 @@ class Door3D:
 
     def getSecondaryNormalization(self): return self.secondary_normalization
     def getSecondaryAnchorOffset(self):  return self.secondary_anchor_offset
+    def _gained_trs(self) -> tuple[list, list, list]:
+        """
+        The fully-open TRS of the door helper multiplied by ``animation_gain``:
+        translation × g, rotation × g, scale 1 + (s − 1) × g.
+
+        The player interpolates each of them linearly from the closed pose, so
+        this scales the whole motion: a hinged door swings by 90° × g, a sliding
+        door slides by door_width × g, and a garage door shrinks g times as much
+        while its top edge stays fixed.
+        """
+        g = self.animation_gain
+        translation = [t * g for t in self.door3D.getTranslation()]
+        rotation    = [r * g for r in self.door3D.getRotation()]
+        scale       = [1 + (s - 1) * g for s in self.door3D.getScale()]
+        if any(s <= 0 for s in scale):
+            raise ValueError(
+                f"animation_gain {g} shrinks the door to nothing (scale {scale}); "
+                f"use a smaller animation_gain")
+        return translation, rotation, scale
+
     def getAnimation(self):
         if self.door3D:
             self.door3D.calcNormalisationAndOffset()
+            translation, rotation, scale = self._gained_trs()
             anim_meta = AnimationMetadata(AnimationMetadata.TriggerType.PROXIMITY)
             anim_meta.addPreTRS(
                 translation=self.door3D.getPreAnimationTRS()['pre_translation'],
@@ -849,9 +875,9 @@ class Door3D:
                 scale=self.door3D.getPreAnimationTRS()['pre_scale'],
             )
             anim_meta.addTRS(
-                translation=self.door3D.getTranslation(),
-                rotation=self.door3D.getRotation(),
-                scale=self.door3D.getScale(),
+                translation=translation,
+                rotation=rotation,
+                scale=scale,
             )
             anim_meta.addPostTRS(
                 translation=self.door3D.getPostAnimationTRS()['post_translation'],
@@ -888,7 +914,8 @@ class Door(VertInfoDoor, RectangularElement):
             v_anchor: float | None = None,
             height: float | None = None,
             textures: dict | None = None,
-            wing_thickness: float | None = None
+            wing_thickness: float | None = None,
+            animation_gain: float = 1.0,
     ):
         """
         Initialize an instance.
@@ -933,6 +960,10 @@ class Door(VertInfoDoor, RectangularElement):
             optional thickness of the door wing (panel) in meters, 3D only;
             must be greater than 0 and not greater than `thickness`;
             if None, the wing fills the whole `thickness`
+        :param animation_gain:
+            multiplier of the 3D opening motion (default 1): the swing angle of
+            a hinged door, the slide distance of a sliding door, the fold of a
+            garage door; e.g. 2 slides a sliding door twice its width
         :return:
             freshly created instance of `Door` class
         """
@@ -991,6 +1022,7 @@ class Door(VertInfoDoor, RectangularElement):
             wing_width_on_model=self.wing_thickness,
             model_depth=self.wing_thickness,
             door_height=self.height,                        # 'garage': shrink towards the top
+            animation_gain=animation_gain,
         )
         self.animation = door3d.getAnimation()
 

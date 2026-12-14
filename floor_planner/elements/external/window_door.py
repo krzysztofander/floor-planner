@@ -82,6 +82,7 @@ class WindowDoorDouble(BalconyDoor):
         opening_outside  – both wings open outward when True
         color            – 2-D drawing colour (default 'black')
         label            – optional text label
+        animation_gain   – multiplier of the 3D opening motion (default 1; see Door)
     """
     def __init__(
             self,
@@ -99,6 +100,7 @@ class WindowDoorDouble(BalconyDoor):
             v_anchor: float | None = None,
             models_dir: str | None = None,
             textures: dict | None = None,
+            animation_gain: float = 1.0,
     ):
         super().__init__(
             anchor_point=anchor_point,
@@ -115,6 +117,7 @@ class WindowDoorDouble(BalconyDoor):
             v_anchor=v_anchor,
             models_dir=models_dir,
             textures=textures,
+            animation_gain=animation_gain,
         )
         _MODEL_DEPTH = 0.12
 
